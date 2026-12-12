@@ -1,9 +1,11 @@
-# GUST engine components
+# Wind engine components
 
+Wind is the GUST-derived engine adapter modified by Jxo and the SuperUser team.
 SuperUser uses only GUST's libcurl/WISP transport from
 [nautilus-os/GUST](https://github.com/nautilus-os/GUST), pinned at commit
-`3b2eedf895cd6d8fbe97fe9f8343d9b9b63f0dd8`. The GUST browser interface and
-its browser-specific features are not included.
+`3b2eedf895cd6d8fbe97fe9f8343d9b9b63f0dd8`. The original GUST browser
+interface and its browser-specific features are not included; `engine.html`
+and `engine.js` are SuperUser's adapter and integration.
 
 - `libcurl.js` and `libcurl.wasm` provide the vendored libcurl/WISP transport.
 - `engine.html` and `engine.js` are a small SuperUser adapter that loads pages

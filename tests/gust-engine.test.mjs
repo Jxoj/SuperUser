@@ -10,12 +10,16 @@ const appSource = await readFile(new URL('../index.html', import.meta.url), 'utf
 const pageBridgeStart = engineSource.indexOf('  function pageBridge(');
 const pageBridgeEnd = engineSource.indexOf('\n  async function navigate', pageBridgeStart);
 const pageBridgeSource = engineSource.slice(pageBridgeStart, pageBridgeEnd).trim();
+const resourceTaskStart = engineSource.indexOf('  async function mapResourceTasks(');
+const resourceTaskEnd = engineSource.indexOf('\n  async function runResourceJobs', resourceTaskStart);
+const resourceTaskSource = engineSource.slice(resourceTaskStart, resourceTaskEnd);
 
 function createEngineHarness({ loadError, fetchFailures = 0 } = {}) {
   const messages = [];
   const listeners = new Map();
   const requests = [];
   const initializationCalls = [];
+  const connectionSettings = [];
   const loggedErrors = [];
   let remainingFetchFailures = fetchFailures;
   const parent = {
@@ -40,7 +44,9 @@ function createEngineHarness({ loadError, fetchFailures = 0 } = {}) {
     }
   };
   const session = {
-    set_connections() {},
+    set_connections(...settings) {
+      connectionSettings.push(settings);
+    },
     close() {},
     async fetch(url, options) {
       requests.push({ url, options });
@@ -123,6 +129,7 @@ function createEngineHarness({ loadError, fetchFailures = 0 } = {}) {
     messages,
     requests,
     initializationCalls,
+    connectionSettings,
     loggedErrors,
     async send(data) {
       await listeners.get('message')({
@@ -146,6 +153,7 @@ test('initializes libcurl on the saved Wisp URL and loads through it', async () 
   await new Promise(resolve => setImmediate(resolve));
 
   assert.deepEqual(engine.initializationCalls, ['load_wasm', 'set_websocket']);
+  assert.deepEqual(engine.connectionSettings, [[24, 16, 8]]);
   assert.ok(engine.messages.some(message => message.type === 'superuser:gust-ready'));
   await engine.send({
     type: 'superuser:gust-navigate',
@@ -163,6 +171,31 @@ test('initializes libcurl on the saved Wisp URL and loads through it', async () 
   assert.ok(engine.messages.some(message =>
     message.type === 'superuser:gust-loaded' && message.url === 'https://example.com/image.png'),
   JSON.stringify(engine.messages));
+});
+
+test('bounds concurrent resource work and preserves result order', async () => {
+  const context = {};
+  vm.runInNewContext(
+    `${resourceTaskSource}\nglobalThis.testMapResourceTasks = mapResourceTasks;`,
+    context
+  );
+  const active = { count: 0, maximum: 0 };
+  const results = await context.testMapResourceTasks(
+    Array.from({ length: 10 }, (_, index) => index),
+    async value => {
+      active.count++;
+      active.maximum = Math.max(active.maximum, active.count);
+      await new Promise(resolve => setTimeout(resolve, 2));
+      active.count--;
+      return value * 2;
+    },
+    3
+  );
+
+  assert.equal(active.maximum, 3);
+  assert.deepEqual(Array.from(results), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18]);
+  assert.match(engineSource, /mapResourceTasks\(imports/);
+  assert.match(engineSource, /mapResourceTasks\(resources/);
 });
 
 test('retries transient GUST resource failures and reports loaded after the frame load', async () => {
@@ -221,13 +254,13 @@ test('exposes GUST favicon metadata and target-blank navigations to the app', ()
   assert.match(appSource, /typeof event\.data\.favicon === 'string' && event\.data\.favicon\.startsWith\('data:image\/'\)/);
   assert.match(appSource, /event\.data\?\.type === 'superuser:gust-open'/);
   const clickBridge = engineSource.match(/window\.addEventListener\('click', event => \{([\s\S]*?)\n    \}\);/)?.[1];
-  const submitBridge = engineSource.match(/window\.addEventListener\('submit', event => \{([\s\S]*?)\n    \}, true\);/)?.[1];
+  const submitBridge = engineSource.match(/window\.addEventListener\('submit', event => \{([\s\S]*?)\n    \}\);/)?.[1];
   assert.ok(clickBridge);
   assert.ok(submitBridge);
   assert.match(clickBridge, /bridgeParent\.postMessage/);
   assert.match(submitBridge, /bridgeParent\.postMessage/);
   assert.match(clickBridge, /event\.defaultPrevented/);
-  assert.doesNotMatch(submitBridge, /event\.defaultPrevented/);
+  assert.match(submitBridge, /event\.defaultPrevented/);
   assert.doesNotMatch(engineSource, /event\.stopImmediatePropagation\(\)/);
 });
 
@@ -258,12 +291,27 @@ test('bridges unhandled links and search forms without overriding page handlers'
       this.entries = [['q', 'guest search']];
     }
   }
+  class HTMLAnchorElementMock {
+    constructor(href) {
+      this.href = href;
+      this.target = '';
+    }
+
+    getAttribute(name) {
+      return name === 'href' ? this.href : null;
+    }
+  }
+  class HTMLAreaElementMock extends HTMLAnchorElementMock {}
+  class ElementMock {
+    setAttribute() {}
+  }
   const window = {
     parent: {
       postMessage(message) {
         messages.push(message);
       }
     },
+    Element: ElementMock,
     addEventListener(type, callback, options) {
       windowListeners.set(type, { callback, options });
     }
@@ -284,6 +332,8 @@ test('bridges unhandled links and search forms without overriding page handlers'
     Response,
     FormData: FormDataMock,
     HTMLFormElement: HTMLFormElementMock,
+    HTMLAnchorElement: HTMLAnchorElementMock,
+    HTMLAreaElement: HTMLAreaElementMock,
     EventTarget,
     Event,
     DOMException,
@@ -316,24 +366,168 @@ test('bridges unhandled links and search forms without overriding page handlers'
     preventDefault() { this.defaultPrevented = true; }
   });
   assert.equal(messages.length, 1);
+  const shadowAnchor = new HTMLAnchorElementMock('/next');
+  clickListener.callback({
+    defaultPrevented: false,
+    target: { closest: () => null },
+    composedPath: () => [shadowAnchor],
+    button: 1,
+    preventDefault() { this.defaultPrevented = true; }
+  });
+  assert.equal(messages[1].url, 'https://www.google.com/next');
+  assert.equal(messages[1].newTab, true);
 
   const submitListener = windowListeners.get('submit');
   assert.ok(submitListener?.callback);
-  assert.equal(submitListener.options, true);
+  assert.notEqual(submitListener.options, true);
   assert.equal(documentListeners.has('submit'), false);
   submitListener.callback({
     defaultPrevented: false,
     target: new HTMLFormElementMock(),
     preventDefault() { this.defaultPrevented = true; }
   });
-  assert.equal(messages[1].type, 'navigate');
-  assert.equal(messages[1].url, 'https://www.google.com/search?q=guest+search');
+  assert.equal(messages[2].type, 'navigate');
+  assert.equal(messages[2].url, 'https://www.google.com/search?q=guest+search');
   submitListener.callback({
     defaultPrevented: true,
     target: new HTMLFormElementMock(),
     preventDefault() { this.defaultPrevented = true; }
   });
   assert.equal(messages.length, 3);
+});
+
+test('proxies dynamic audio and uses click-unlocked Web Audio when native playback is blocked', async () => {
+  const messages = [];
+  const windowListeners = new Map();
+  let audioContextResumed = false;
+  let decodedAudioPlayed = false;
+  const parent = {
+    postMessage(message) {
+      messages.push(message);
+    }
+  };
+  class ElementMock {
+    constructor() {
+      this.attributes = {};
+    }
+
+    setAttribute(name, value) {
+      this.attributes[name] = String(value);
+    }
+
+    dispatchEvent() {
+      return true;
+    }
+  }
+  class HTMLMediaElementMock extends ElementMock {
+    get src() {
+      return this.attributes.src || '';
+    }
+
+    set src(value) {
+      this.setAttribute('src', value);
+    }
+
+    play() {
+      return Promise.reject(Object.assign(new Error('Playback requires user activation'), {
+        name: 'NotAllowedError'
+      }));
+    }
+  }
+  class HTMLSourceElementMock extends ElementMock {
+    get src() {
+      return this.attributes.src || '';
+    }
+
+    set src(value) {
+      this.setAttribute('src', value);
+    }
+  }
+  function AudioMock(src) {
+    this.attributes = {};
+    if (src !== undefined) this.src = src;
+  }
+  AudioMock.prototype = HTMLMediaElementMock.prototype;
+  class AudioContextMock {
+    resume() {
+      audioContextResumed = true;
+      return Promise.resolve();
+    }
+
+    decodeAudioData(buffer) {
+      assert.ok(buffer.byteLength > 0);
+      return Promise.resolve({});
+    }
+
+    createBufferSource() {
+      return {
+        connect() {},
+        addEventListener() {},
+        start() {
+          decodedAudioPlayed = true;
+        }
+      };
+    }
+  }
+  const window = {
+    parent,
+    Element: ElementMock,
+    HTMLMediaElement: HTMLMediaElementMock,
+    HTMLSourceElement: HTMLSourceElementMock,
+    Audio: AudioMock,
+    AudioContext: AudioContextMock,
+    addEventListener(type, callback) {
+      windowListeners.set(type, callback);
+    }
+  };
+  const document = {
+    baseURI: 'https://www.myinstants.com/',
+    addEventListener() {}
+  };
+  const pageBridge = vm.runInNewContext(`(${pageBridgeSource})`, {
+    window,
+    document,
+    URL,
+    URLSearchParams,
+    Headers,
+    Request,
+    Response,
+    HTMLFormElement: class {},
+    EventTarget,
+    Event,
+    DOMException,
+    TextDecoder,
+    Blob,
+    setTimeout,
+    clearTimeout,
+    console
+  });
+  pageBridge(document.baseURI, 'https://www.myinstants.com', {}, {});
+
+  const audio = new window.Audio('/media/sounds/click.mp3');
+  const playback = audio.play();
+  assert.equal(audioContextResumed, true);
+  const requestMessage = messages.find(message => message.type === 'request');
+  assert.equal(requestMessage.url, 'https://www.myinstants.com/media/sounds/click.mp3');
+
+  windowListeners.get('message')({
+    source: parent,
+    data: {
+      type: 'response',
+      id: requestMessage.id,
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': 'audio/mpeg' },
+      body: Uint8Array.from([73, 68, 51]).buffer
+    }
+  });
+  await playback;
+
+  assert.match(audio.attributes.src, /^blob:/);
+  assert.equal(decodedAudioPlayed, true);
+  audio.src = '';
+  assert.equal(audio.attributes.src, '');
+  assert.equal(messages.filter(message => message.type === 'request').length, 1);
 });
 
 test('rejects unsupported navigation schemes explicitly', async () => {

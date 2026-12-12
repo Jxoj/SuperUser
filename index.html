@@ -1860,15 +1860,15 @@
           <button type="button" class="settings-nav-btn" data-settings-page="developer" hidden>Developer</button>
         </nav>
         <section class="settings-panel active" data-settings-panel="proxy">
-          <div class="page-card" data-searchable="engine gust libcurl wasm scramjet">
-            <h3>Proxy engine</h3><p>Choose the engine used to load websites. GUST uses libcurl and WebAssembly; Scramjet remains available as an alternative.</p>
+          <div class="page-card" data-searchable="engine wind gust libcurl wasm superjet scramjet">
+            <h3>Proxy engine</h3><p>SuperJet is SuperUser's modified Scramjet engine. Wind is SuperUser's modified GUST-derived engine using libcurl and WebAssembly.</p>
             <select class="modal-select" id="proxyEngineSelect" aria-label="Proxy engine">
-              <option value="gust">GUST (libcurl / WASM)</option>
-              <option value="scramjet">Scramjet</option>
+              <option value="scramjet">SuperJet (modified Scramjet)</option>
+              <option value="gust">Wind (GUST-derived libcurl / WASM)</option>
             </select>
           </div>
           <div class="page-card" data-searchable="wisp websocket server">
-            <h3>Wisp WebSocket Server</h3><p>Servers are discovered automatically from the backend catalog. The last working server is tried first. The protocol selector applies to Scramjet; GUST uses Wisp v1 over the same server URL.</p>
+            <h3>Wisp WebSocket Server</h3><p>Servers are discovered automatically from the configured backend catalog. The last working server is tried first. SuperJet uses the selected protocol; Wind uses Wisp v1 on the same server URL.</p>
             <select class="modal-select" id="wispVersionSelectPage" aria-label="Wisp protocol"><option value="auto">Protocol: Auto</option><option value="v1">Protocol: Wisp v1</option><option value="v2">Protocol: Wisp v2</option></select>
           </div>
           <div class="page-card" data-searchable="ad blocker ads performance youtube">
@@ -1879,6 +1879,11 @@
         <section class="settings-panel" data-settings-panel="personalization">
           <div class="page-card" data-searchable="intro animation">
             <h3>Intro Animation</h3><p>Replay the SuperUser intro animation.</p><button class="modal-btn" id="replayIntroPageBtn">Replay Intro</button>
+          </div>
+          <div class="page-card" data-searchable="scrambleframe iframe camouflage compatibility">
+            <h3>ScrambleFrame</h3>
+            <p>Hide browser frames from basic document-level iframe scans. Turn it off to use regular iframes directly.</p>
+            <label><input type="checkbox" id="scrambleFrameToggle"> Enable ScrambleFrame</label>
           </div>
         </section>
         <section class="settings-panel" data-settings-panel="general">
@@ -1897,7 +1902,7 @@
         <section class="settings-panel" data-settings-panel="developer" hidden>
           <div class="page-card" data-searchable="fake loading scramjet url path preview">
             <h3>Fake loading</h3>
-            <p>Show the Scramjet path that would load instead of navigating to the website.</p>
+            <p>Show the SuperJet path that would load instead of navigating to the website.</p>
             <label><input type="checkbox" id="fakeLoadingToggle"> Enable fake loading</label>
           </div>
         </section>
@@ -2277,16 +2282,18 @@
     { title: 'Extensions', url: 'su://extensions', icon: '🧩' }
   ];
   const defaultSettings  = {
-    engine: 'gust',
+    engine: 'scramjet',
     wispVersion: 'auto',
-    searchProvider: 'startpage',
+    searchProvider: 'duckduckgo',
     adBlock: true,
     developerMode: false,
-    fakeLoading: false
+    fakeLoading: false,
+    scrambleFrame: true
   };
   let settings = { ...defaultSettings };
   try { settings = { ...defaultSettings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch (_) {}
-  if (!['gust', 'scramjet'].includes(settings.engine)) settings.engine = 'gust';
+  if (!['gust', 'scramjet'].includes(settings.engine)) settings.engine = 'scramjet';
+  if (typeof settings.scrambleFrame !== 'boolean') settings.scrambleFrame = true;
   delete settings.wisp;
   if ('background' in settings) {
     delete settings.background;
@@ -2296,12 +2303,19 @@
       settings.wispVersion === '1' || settings.wispVersion === '2') {
     settings.wispVersion = 'auto';
   }
-  if (!localStorage.getItem('superuser-default-search-startpage-v1')) {
-    if (!localStorage.getItem(SETTINGS_KEY) || settings.searchProvider === 'duckduckgo') {
-      settings.searchProvider = 'startpage';
+  if (!localStorage.getItem('superuser-default-engine-superjet-v1')) {
+    if (!localStorage.getItem(SETTINGS_KEY) || settings.engine === 'gust') {
+      settings.engine = 'scramjet';
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     }
-    localStorage.setItem('superuser-default-search-startpage-v1', 'true');
+    localStorage.setItem('superuser-default-engine-superjet-v1', 'true');
+  }
+  if (!localStorage.getItem('superuser-default-search-duckduckgo-v1')) {
+    if (!localStorage.getItem(SETTINGS_KEY) || settings.searchProvider === 'startpage') {
+      settings.searchProvider = 'duckduckgo';
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    }
+    localStorage.setItem('superuser-default-search-duckduckgo-v1', 'true');
   }
   let extensionCatalog = [];
   let enabledExtensions = {};
@@ -2357,7 +2371,7 @@
     const menu = document.getElementById('searchProviderMenu');
     if (!select || !button || !menu) return;
     if (!searchProviders.some(provider => provider.id === select.value)) {
-      select.value = 'startpage';
+      select.value = 'duckduckgo';
     }
     const selected = searchProviders.find(provider => provider.id === select.value);
     button.textContent = selected.icon;
@@ -2635,7 +2649,7 @@
     isProxyReady = false;
     try {
       if (settings.engine === 'gust') {
-        addLog('Initializing GUST and discovering the shared Wisp endpoint...', 'info');
+        addLog('Initializing Wind and discovering the shared Wisp endpoint...', 'info');
         const wispResult = await discoverAndConnectWisp('v1');
         if (!wispResult || !wispResult.transport) {
           throw new Error('Could not connect to any Wisp server.');
@@ -2645,8 +2659,8 @@
         isProxyReady = true;
         updateSystemStatus();
         drainPendingProxyNavigations();
-        showToast('GUST engine ready — type sudo for commands');
-        addLog(`GUST is ready on ${wispResult.url}`, 'ok');
+        showToast('Wind engine ready — type sudo for commands');
+        addLog(`Wind is ready on ${wispResult.url}`, 'ok');
         return true;
       }
 
@@ -2705,7 +2719,7 @@
       if (scramjet) {
         scramjet.setTransport(transport);
       } else {
-        addLog('Initializing Scramjet controller & WASM...', 'info');
+        addLog('Initializing SuperJet controller & WASM...', 'info');
         const { registry: urlRegistry } = await import(appPath('assets/js/codecs.js'));
         scramjetUrlRegistry = urlRegistry;
         scramjet = new Controller({
@@ -2740,7 +2754,7 @@
           }
         });
         await scramjet.wait();
-        addLog('Scramjet controller ready and synchronized', 'ok');
+        addLog('SuperJet controller ready and synchronized', 'ok');
       }
 
       isProxyReady = true;
@@ -2756,7 +2770,7 @@
       });
 
       showToast('Proxy ready — type sudo for commands');
-      addLog('SuperUser Proxy is online and ready for traffic', 'ok');
+      addLog('SuperJet proxy is online and ready for traffic', 'ok');
       return true;
     } catch (err) {
       console.error(err);
@@ -2772,7 +2786,7 @@
     addLog(`SW Support: ${'serviceWorker' in navigator}`, 'info');
     addLog(`SW Controller: ${navigator.serviceWorker.controller ? 'Active' : 'NULL (Reload Required)'}`, navigator.serviceWorker.controller ? 'ok' : 'err');
     addLog(`Wisp Endpoint: ${getWispUrl()}`, 'info');
-    addLog(`Scramjet Controller: ${scramjet ? 'Initialized' : 'Not Ready'}`, scramjet ? 'ok' : 'warn');
+    addLog(`SuperJet Controller: ${scramjet ? 'Initialized' : 'Not Ready'}`, scramjet ? 'ok' : 'warn');
     addLog(`Iframe Binding: ${sjFrame ? 'Bound' : 'Unbound'}`, sjFrame ? 'ok' : 'warn');
 
     try {
@@ -3037,8 +3051,8 @@
     if (/^su:\/\/(?:games(?:\/[a-z0-9_-]+)?|extensions|bookmarks|2fa)\/?(?:\?[^#]*)?$/i.test(u)) return u.replace(/\/(?=\?)/, '').replace(/\/$/, '');
     if (u.includes(' ') || !u.includes('.')) {
       const provider = document.getElementById('topSearchProvider')?.value ||
-        settings.searchProvider || 'startpage';
-      return (searchUrls[provider] || searchUrls.startpage)(u);
+        settings.searchProvider || 'duckduckgo';
+      return (searchUrls[provider] || searchUrls.duckduckgo)(u);
     }
     const url = u.startsWith('http://') || u.startsWith('https://') ? u : 'https://' + u;
     try {
@@ -3191,10 +3205,10 @@
 
     if (event.data?.type === 'superuser:gust-error') {
       tab.navigationPending = false;
-      addLog(`GUST engine failed: ${event.data.message || 'Unknown error'}`, 'err');
+      addLog(`Wind engine failed: ${event.data.message || 'Unknown error'}`, 'err');
       if (tab.id === activeTabId) {
         showBrowserError('offline', tab.url);
-        showToast('GUST engine failed', true);
+        showToast('Wind engine failed', true);
       }
       return;
     }
@@ -3252,13 +3266,17 @@
       const scrambleFrame = window.ScrambleFrame.create({
         className: 'browser-tab-frame',
         title: 'SuperUser Browser',
-        allow: 'fullscreen; camera; microphone; geolocation; clipboard-read; clipboard-write'
+        allow: 'autoplay; encrypted-media; fullscreen; camera; microphone; geolocation; clipboard-read; clipboard-write',
+        scrambled: settings.scrambleFrame
       });
       tab.frame = scrambleFrame.frame;
       tab.frameHost = scrambleFrame.host;
       browserFrames.appendChild(tab.frameHost);
       tab.frame.addEventListener('load', () => {
         tab.navigationPending = false;
+        if (tab.frame.dataset.engine === 'scramjet') {
+          window.ScrambleFrame.installMediaPlaybackFallback(tab.frame.contentWindow);
+        }
         try {
           tab.frame.contentDocument?.addEventListener('pointerdown', closeContextMenu, true);
         } catch (_) {}
@@ -4292,7 +4310,7 @@ window.addEventListener('message', event => {
   document.getElementById('wispVersionSelectPage').addEventListener('change', onWispVersionChange);
   document.getElementById('topSearchProvider').value = settings.searchProvider;
   if (!searchProviders.some(provider => provider.id === settings.searchProvider)) {
-    settings.searchProvider = 'startpage';
+    settings.searchProvider = 'duckduckgo';
     document.getElementById('topSearchProvider').value = settings.searchProvider;
   }
   renderSearchProviderMenu();
@@ -4321,6 +4339,33 @@ window.addEventListener('message', event => {
       tab.adObserver?.disconnect();
       if (settings.adBlock) installAdBlocker(tab);
     });
+  });
+  const scrambleFrameToggle = document.getElementById('scrambleFrameToggle');
+  scrambleFrameToggle.checked = settings.scrambleFrame;
+  scrambleFrameToggle.addEventListener('change', () => {
+    settings.scrambleFrame = scrambleFrameToggle.checked;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    for (const tab of tabs) {
+      if (!tab.frame) continue;
+      if (tab.sjFrame && Array.isArray(scramjet?.frames)) {
+        const frameIndex = scramjet.frames.indexOf(tab.sjFrame);
+        if (frameIndex >= 0) scramjet.frames.splice(frameIndex, 1);
+      }
+      tab.codecNavigationId = (tab.codecNavigationId || 0) + 1;
+      tab.frameHost?.remove();
+      tab.frame = null;
+      tab.frameHost = null;
+      tab.sjFrame = null;
+      tab.gustReady = false;
+      tab.gustPendingUrl = '';
+    }
+    const activeTab = getActiveTab();
+    if (activeTab && activeTab.url !== 'home') {
+      loadUrlInFrame(activeTab.url, true);
+    } else {
+      showHomeScreen();
+    }
+    addLog(`ScrambleFrame ${settings.scrambleFrame ? 'enabled' : 'disabled'}`, 'info');
   });
   window.addEventListener('beforeunload', (event) => {
     if (allowApplicationUnload) return;
@@ -4352,6 +4397,11 @@ window.addEventListener('message', event => {
 
   // Global keybinds
   window.addEventListener('keydown', (e) => {
+    const activeFrame = getActiveTab()?.frame;
+    const frameHasFocus = document.activeElement === activeFrame ||
+      document.activeElement === activeFrame?.getRootNode?.().host;
+    if (frameHasFocus && !(e.ctrlKey || e.metaKey)) return;
+
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 't') {
       e.preventDefault();
       createTab('home');

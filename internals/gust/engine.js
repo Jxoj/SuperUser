@@ -59,7 +59,7 @@
   }
 
   async function fetchThroughWisp(url, options = {}) {
-    if (!session) throw new Error('GUST engine is not initialized');
+    if (!session) throw new Error('Wind engine is not initialized');
     let target = new URL(url, activeUrl).href;
     let method = options.method || 'GET';
     let body = options.body;
@@ -117,48 +117,60 @@
     return resourceCache.get(absoluteUrl);
   }
 
-  async function runResourceJobs(jobs, concurrency = 8) {
+  async function mapResourceTasks(items, run, concurrency = 8) {
+    const results = new Array(items.length);
     let nextJob = 0;
-    await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
-      while (nextJob < jobs.length) {
-        const job = jobs[nextJob++];
-        await job();
+    await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (nextJob < items.length) {
+        const index = nextJob++;
+        results[index] = await run(items[index], index);
       }
     }));
+    return results;
+  }
+
+  async function runResourceJobs(jobs, concurrency = 8) {
+    await mapResourceTasks(jobs, job => job(), concurrency);
   }
 
   async function rewriteCss(css, baseUrl, depth = 0) {
     if (depth > 4) return css;
     const imports = [...css.matchAll(/@import\s+(?:url\()?["']?([^"')\s;]+)["']?\)?([^;]*);/gi)];
-    for (const match of imports.reverse()) {
+    const rewrittenImports = await mapResourceTasks(imports, async match => {
       try {
         const imported = await fetchResource(new URL(match[1], baseUrl));
         if (imported.status >= 400) throw new Error(`HTTP ${imported.status}`);
         const nested = await rewriteCss(decodeText(imported.body), imported.url || baseUrl, depth + 1);
         const nestedCss = new TextEncoder().encode(nested);
-        const replacement = `@import url("${responseDataUrl({
+        return `@import url("${responseDataUrl({
           type: 'text/css',
           body: nestedCss.buffer
         })}")${match[2]};`;
-        css = css.slice(0, match.index) + replacement + css.slice(match.index + match[0].length);
       } catch (error) {
-        console.warn('[GUST engine] Could not load stylesheet import:', match[1], error);
-        css = css.replace(match[0], '');
+        console.warn('[Wind engine] Could not load stylesheet import:', match[1], error);
+        return '';
       }
+    });
+    for (let index = imports.length - 1; index >= 0; index--) {
+      const match = imports[index];
+      css = css.slice(0, match.index) + rewrittenImports[index] + css.slice(match.index + match[0].length);
     }
 
     const resources = [...css.matchAll(/url\(\s*(["']?)(?!data:|blob:|#)([^"')]+)\1\s*\)/gi)];
-    for (const match of resources.reverse()) {
+    const rewrittenResources = await mapResourceTasks(resources, async match => {
       const target = match[2].trim();
       try {
         const response = await fetchResource(new URL(target, baseUrl));
         if (response.status >= 400) throw new Error(`HTTP ${response.status}`);
-        const replacement = `url("${responseDataUrl(response)}")`;
-        css = css.slice(0, match.index) + replacement + css.slice(match.index + match[0].length);
+        return `url("${responseDataUrl(response)}")`;
       } catch (error) {
-        console.warn('[GUST engine] Could not load stylesheet resource:', target, error);
-        css = css.slice(0, match.index) + 'url("data:,")' + css.slice(match.index + match[0].length);
+        console.warn('[Wind engine] Could not load stylesheet resource:', target, error);
+        return 'url("data:,")';
       }
+    });
+    for (let index = resources.length - 1; index >= 0; index--) {
+      const match = resources[index];
+      css = css.slice(0, match.index) + rewrittenResources[index] + css.slice(match.index + match[0].length);
     }
     return css;
   }
@@ -182,7 +194,7 @@
           const bytes = typeof content === 'string' ? new TextEncoder().encode(content).buffer : content;
           element.setAttribute(attribute, responseDataUrl({ body: bytes, type: mime }));
         } catch (error) {
-          console.warn('[GUST engine] Could not load page resource:', rawUrl, error);
+          console.warn('[Wind engine] Could not load page resource:', rawUrl, error);
           element.removeAttribute(attribute);
         }
       });
@@ -197,19 +209,22 @@
       jobs.push(async () => {
         const srcset = element.getAttribute('srcset') || '';
         if (/(?:^|,)\s*data:/i.test(srcset)) return;
-        const candidates = [];
-        for (const candidate of srcset.split(',')) {
+        const candidates = srcset.split(',').map(candidate => {
           const [rawUrl, ...descriptor] = candidate.trim().split(/\s+/);
-          if (!rawUrl) continue;
+          return { rawUrl, descriptor };
+        }).filter(candidate => candidate.rawUrl);
+        const rewrittenCandidates = await mapResourceTasks(candidates, async ({ rawUrl, descriptor }) => {
           try {
             const response = await fetchResource(new URL(rawUrl, baseUrl));
             if (response.status >= 400) throw new Error(`HTTP ${response.status}`);
-            candidates.push(`${responseDataUrl(response)} ${descriptor.join(' ')}`.trim());
+            return `${responseDataUrl(response)} ${descriptor.join(' ')}`.trim();
           } catch (error) {
-            console.warn('[GUST engine] Could not load srcset resource:', rawUrl, error);
+            console.warn('[Wind engine] Could not load srcset resource:', rawUrl, error);
+            return '';
           }
-        }
-        if (candidates.length) element.setAttribute('srcset', candidates.join(', '));
+        });
+        const validCandidates = rewrittenCandidates.filter(Boolean);
+        if (validCandidates.length) element.setAttribute('srcset', validCandidates.join(', '));
         else element.removeAttribute('srcset');
       });
     }
@@ -227,7 +242,7 @@
       if (!mime.startsWith('image/')) return '';
       return responseDataUrl({ ...response, type: mime });
     } catch (error) {
-      console.warn('[GUST engine] Could not load page favicon:', icon, error);
+      console.warn('[Wind engine] Could not load page favicon:', icon, error);
       return '';
     }
   }
@@ -339,7 +354,7 @@
         value: createStorage(sessionSeed, 'session')
       });
     } catch (error) {
-      console.warn('[GUST engine] Could not install page storage adapters:', error);
+      console.warn('[Wind engine] Could not install page storage adapters:', error);
     }
 
     window.fetch = (input, init = {}) => {
@@ -351,6 +366,129 @@
         options.body = input.clone();
       }
       return request(resolveUrl(url), options);
+    };
+
+    const pendingMediaSources = new WeakMap();
+    const requestedMediaSources = new WeakMap();
+    const mediaPayloads = new WeakMap();
+    const nativeSetAttribute = window.Element.prototype.setAttribute;
+    const mediaElement = window.HTMLMediaElement;
+    const sourceElement = window.HTMLSourceElement;
+    let mediaAudioContext;
+
+    function setMediaSource(element, value, setNativeSource) {
+      const source = String(value);
+      if (!source || /^(?:data:|blob:|javascript:|#)/i.test(source)) {
+        requestedMediaSources.delete(element);
+        pendingMediaSources.delete(element);
+        mediaPayloads.delete(element);
+        setNativeSource(source);
+        return;
+      }
+      const absoluteUrl = resolveUrl(source);
+      if (!/^https?:/i.test(absoluteUrl)) {
+        requestedMediaSources.delete(element);
+        pendingMediaSources.delete(element);
+        mediaPayloads.delete(element);
+        setNativeSource(source);
+        return;
+      }
+
+      requestedMediaSources.set(element, absoluteUrl);
+      const loading = request(absoluteUrl).then(async response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status} loading media`);
+        const body = await response.arrayBuffer();
+        const type = response.headers.get('content-type') || 'application/octet-stream';
+        const blobUrl = URL.createObjectURL(new Blob([body], { type }));
+        if (requestedMediaSources.get(element) === absoluteUrl) {
+          mediaPayloads.set(element, { body, type });
+          setNativeSource(blobUrl);
+        }
+        return blobUrl;
+      });
+      pendingMediaSources.set(element, loading);
+      loading.catch(error => {
+        if (requestedMediaSources.get(element) === absoluteUrl) {
+          console.warn('[Wind engine] Could not load dynamic media:', absoluteUrl, error);
+        }
+      });
+    }
+
+    for (const prototype of [mediaElement?.prototype, sourceElement?.prototype]) {
+      const descriptor = prototype && Object.getOwnPropertyDescriptor(prototype, 'src');
+      if (!descriptor?.set) continue;
+      Object.defineProperty(prototype, 'src', {
+        ...descriptor,
+        get() {
+          return requestedMediaSources.get(this) || descriptor.get?.call(this) || '';
+        },
+        set(value) {
+          setMediaSource(this, value, source => nativeSetAttribute.call(this, 'src', source));
+        }
+      });
+    }
+
+    const nativePlay = mediaElement?.prototype.play;
+    if (nativePlay) {
+      function unlockMediaAudio() {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return null;
+        try {
+          mediaAudioContext ||= new AudioContext();
+          const ready = mediaAudioContext.resume();
+          ready.catch(error => console.warn('[Wind engine] Could not unlock audio:', error));
+          return { context: mediaAudioContext, ready };
+        } catch (error) {
+          console.warn('[Wind engine] Could not initialize audio playback:', error);
+          return null;
+        }
+      }
+
+      async function playDecodedMedia(element, context) {
+        const payload = mediaPayloads.get(element);
+        if (!payload) throw new Error('No fetched media data is available for audio playback');
+        const buffer = await context.decodeAudioData(payload.body.slice(0));
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        source.addEventListener('ended', () => element.dispatchEvent(new Event('ended')), { once: true });
+        source.start();
+        element.dispatchEvent(new Event('play'));
+      }
+
+      mediaElement.prototype.play = function (...args) {
+        const pending = pendingMediaSources.get(this);
+        if (!pending) return nativePlay.apply(this, args);
+        const audio = unlockMediaAudio();
+        return pending.then(() => Promise.resolve(nativePlay.apply(this, args)).catch(error => {
+          if (!['NotAllowedError', 'NotSupportedError'].includes(error?.name) || !audio) throw error;
+          return audio.ready.then(() => playDecodedMedia(this, audio.context));
+        }));
+      };
+    }
+
+    const nativeAudio = window.Audio;
+    if (nativeAudio) {
+      window.Audio = new Proxy(nativeAudio, {
+        construct(target, args, newTarget) {
+          const audio = Reflect.construct(target, [], newTarget);
+          if (args[0] !== undefined) audio.src = args[0];
+          return audio;
+        },
+        apply(target, thisArg, args) {
+          const audio = Reflect.apply(target, thisArg, []);
+          if (args[0] !== undefined) audio.src = args[0];
+          return audio;
+        }
+      });
+    }
+
+    const nativeElementSetAttribute = window.Element.prototype.setAttribute;
+    window.Element.prototype.setAttribute = function (name, value) {
+      const isMediaSource = String(name).toLowerCase() === 'src' &&
+        ((mediaElement && this instanceof mediaElement) || (sourceElement && this instanceof sourceElement));
+      if (!isMediaSource) return nativeElementSetAttribute.call(this, name, value);
+      setMediaSource(this, value, source => nativeSetAttribute.call(this, name, source));
     };
 
     class ProxiedXMLHttpRequest extends EventTarget {
@@ -453,7 +591,9 @@
 
     window.addEventListener('click', event => {
       if (event.defaultPrevented) return;
-      const anchor = event.target.closest?.('a[href], area[href]');
+      const anchor = event.composedPath?.().find(node =>
+        node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement
+      ) || event.target.closest?.('a[href], area[href]');
       if (!anchor) return;
       const target = anchor.getAttribute('href');
       if (!target || target.startsWith('#') || /^(?:javascript:|mailto:|tel:)/i.test(target)) return;
@@ -461,18 +601,26 @@
       bridgeParent.postMessage({
         type: 'navigate',
         url: resolveUrl(target),
-        newTab: anchor.target === '_blank' || anchor.target === '_new'
+        newTab: anchor.target === '_blank' || anchor.target === '_new' ||
+          event.button === 1 || event.ctrlKey || event.metaKey || event.shiftKey
       }, '*');
     });
 
     window.addEventListener('submit', event => {
+      if (event.defaultPrevented) return;
       const form = event.target;
       if (!(form instanceof HTMLFormElement)) return;
       event.preventDefault();
       const method = (form.method || 'GET').toUpperCase();
       const target = resolveUrl(form.action || baseUrl);
       const newTab = form.target === '_blank' || form.target === '_new';
-      const values = new URLSearchParams(new FormData(form));
+      let formData;
+      try {
+        formData = event.submitter ? new FormData(form, event.submitter) : new FormData(form);
+      } catch {
+        formData = new FormData(form);
+      }
+      const values = new URLSearchParams(formData);
       if (method === 'GET') {
         const url = new URL(target);
         for (const [key, value] of values) url.searchParams.append(key, value);
@@ -487,7 +635,7 @@
           contentType: 'application/x-www-form-urlencoded;charset=UTF-8'
         }, '*');
       }
-    }, true);
+    });
 
     window.open = (url, target) => {
       if (url) {
@@ -504,7 +652,7 @@
   async function navigate(url, options = {}) {
     const target = new URL(url, activeUrl || location.href);
     if (!['http:', 'https:'].includes(target.protocol)) {
-      throw new Error(`GUST engine cannot load ${target.protocol} URLs`);
+      throw new Error(`Wind engine cannot load ${target.protocol} URLs`);
     }
     activeUrl = target.href;
     const currentNavigation = ++navigationSequence;
@@ -548,7 +696,7 @@
     await libcurl.load_wasm();
     libcurl.set_websocket(wispUrl);
     session = new libcurl.HTTPSession({ enable_cookies: true });
-    session.set_connections(12, 8, 4);
+    session.set_connections(24, 16, 8);
     initialized = true;
     report('ready');
   }
@@ -604,7 +752,7 @@
           headers: message.contentType ? { 'Content-Type': message.contentType } : {}
         });
       } catch (error) {
-        report('error', { message: errorMessage(error, 'GUST engine navigation failed') });
+        report('error', { message: errorMessage(error, 'Wind engine navigation failed') });
       }
       return;
     }
@@ -624,7 +772,7 @@
           headers: message.contentType ? { 'Content-Type': message.contentType } : {}
         });
       } catch (error) {
-        report('error', { message: errorMessage(error, 'GUST engine navigation failed') });
+        report('error', { message: errorMessage(error, 'Wind engine navigation failed') });
       }
     }
   });
@@ -635,7 +783,7 @@
 
   initialize(localStorage.getItem('superuser_wisp_working') || '')
     .catch(error => {
-      console.error('GUST engine initialization failed:', error);
-      report('error', { message: errorMessage(error, 'GUST engine initialization failed') });
+      console.error('Wind engine initialization failed:', error);
+      report('error', { message: errorMessage(error, 'Wind engine initialization failed') });
     });
 })();
