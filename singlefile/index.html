@@ -4202,9 +4202,13 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   const frameLoaderMsg   = document.getElementById('frameLoaderMsg');
   const learningScreen   = document.getElementById('learningScreen');
   const SCRAMJET_PREFIX  = 'assets/';
-  const SETTINGS_KEY     = 'superuser-settings';
+  const sessionParams = new URL(location.href).searchParams;
+  const sessionIdParam = sessionParams.get('su_session') || '';
+  const CAS_SESSION_ID = /^[a-zA-Z0-9_-]{8,80}$/.test(sessionIdParam) ? sessionIdParam : '';
+  const sessionStorageKey = key => CAS_SESSION_ID ? `${key}:session:${CAS_SESSION_ID}` : key;
+  const SETTINGS_KEY     = sessionStorageKey('superuser-settings');
   const SUPERUSER_VERSION = 'v5';
-  const TABS_KEY         = 'superuser-tabs';
+  const TABS_KEY         = sessionStorageKey('superuser-tabs');
   const EXTENSIONS_KEY   = 'superuser-extensions';
   const GAMEPAD_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4m-2-2v4"/><line x1="15" y1="11" x2="15.01" y2="11"/><line x1="18" y1="13" x2="18.01" y2="13"/></svg>';
   const SHORTCUTS_KEY    = 'superuser-shortcuts';
@@ -4254,6 +4258,25 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     localStorage.setItem('superuser-default-search-duckduckgo-v1', 'true');
   }
   let extensionCatalog = [];
+  const sessionConfigKey = sessionStorageKey('superuser-session-configured');
+  let CAS_SESSION_START = '';
+  if (CAS_SESSION_ID && !localStorage.getItem(sessionConfigKey)) {
+    const requestedStart = sessionParams.get('su_start') || '';
+    if (requestedStart) {
+      try {
+        const startUrl = new URL(requestedStart);
+        if (['http:', 'https:'].includes(startUrl.protocol)) CAS_SESSION_START = startUrl.href;
+      } catch (_) {}
+    }
+    const requestedEngine = sessionParams.get('su_engine');
+    if (['scramjet', 'gust'].includes(requestedEngine)) settings.engine = requestedEngine;
+    const requestedSearch = sessionParams.get('su_search');
+    if (['duckduckgo', 'google', 'bing', 'startpage', 'youtube'].includes(requestedSearch)) {
+      settings.searchProvider = requestedSearch;
+    }
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(sessionConfigKey, 'true');
+  }
   let enabledExtensions = {};
   let visibleShortcuts = DEFAULT_SHORTCUTS;
   try { enabledExtensions = JSON.parse(localStorage.getItem(EXTENSIONS_KEY) || '{}'); } catch (_) {}
@@ -4375,8 +4398,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
   let proxyInitializationSequence = 0;
   let allowApplicationUnload = false;
 
-  const WISP_STORAGE_KEY = 'superuser_wisp_working';
-  const WISP_OVERRIDE_KEY = 'superuser_wisp_override';
+  const WISP_STORAGE_KEY = sessionStorageKey('superuser_wisp_working');
+  const WISP_OVERRIDE_KEY = sessionStorageKey('superuser_wisp_override');
   let wispServerCatalogPromise = null;
 
   /* ═══════════════════════════════════════════════════════
@@ -7590,7 +7613,7 @@ window.addEventListener('message', event => {
   initScramjetProxy().then(ready => {
     if (ready && !restoredTabs) {
       restoredTabs = true;
-      if (!restoreTabs()) createTab('home');
+      if (!restoreTabs()) createTab(CAS_SESSION_START || 'home');
     }
   });
 
