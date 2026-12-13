@@ -13,8 +13,25 @@ if (typeof document !== 'undefined') {
     }
   } catch(_) {}
 }
+function unwrapDuckDuckGoLiteRedirect(pageUrl, destinationUrl) {
+  try {
+    const page = new URL(pageUrl);
+    if (page.hostname !== 'lite.duckduckgo.com' || !page.pathname.startsWith('/lite')) return '';
+    const redirect = new URL(destinationUrl, page);
+    if (
+      !['duckduckgo.com', 'lite.duckduckgo.com'].includes(redirect.hostname) ||
+      !/^\/l\/?$/.test(redirect.pathname)
+    ) return '';
+    const destination = redirect.searchParams.get('uddg');
+    if (!destination) return '';
+    const target = new URL(destination);
+    return ['http:', 'https:'].includes(target.protocol) ? target.href : '';
+  } catch(_) {
+    return '';
+  }
+}
 // SuperUser Window Interception: open in new tab instead of popup
-try {i
+try {
   if (typeof window !== 'undefined') {
     const _suOrigOpen = window.open;
     window.open = function(url, target, features) {
@@ -37,6 +54,26 @@ try {
       const link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
       if (!link || !link.href) return;
       const href = link.href;
+      const directSearchTarget = unwrapDuckDuckGoLiteRedirect(location.href, href);
+      let isDuckDuckGoLitePage = false;
+      try {
+        const page = new URL(location.href);
+        isDuckDuckGoLitePage =
+          page.hostname === 'lite.duckduckgo.com' && page.pathname.startsWith('/lite');
+      } catch(_) {}
+      if (directSearchTarget) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (
+          link.target === '_blank' || link.target === '_new' ||
+          e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey
+        ) {
+          window.top.postMessage({ type: 'superuser:create-tab', url: directSearchTarget }, '*');
+        } else {
+          window.top.postMessage({ type: 'superuser:navigate', url: directSearchTarget }, '*');
+        }
+        return;
+      }
       // GreasyFork and raw userscript installer
       if (/\.user\.js(?:\?.*)?$/i.test(href) || /greasyfork\.org\/.*\/scripts\/\d+\/code\//i.test(href)) {
         e.preventDefault();
@@ -46,6 +83,7 @@ try {
       }
       // Target blank/new opens in new SuperUser tab
       if (link.target === '_blank' || link.target === '_new') {
+        if (isDuckDuckGoLitePage) return;
         e.preventDefault();
         e.stopPropagation();
         window.top.postMessage({ type: 'superuser:create-tab', url: href }, '*');

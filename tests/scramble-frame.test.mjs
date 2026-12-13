@@ -98,6 +98,54 @@ test('can disable ScrambleFrame and return a regular iframe directly', () => {
   assert.equal(result.frame.shadowRoot, undefined);
 });
 
+test('binds the iframe inside ScrambleFrame to the SuperJet controller', () => {
+  const document = {
+    createElement(tagName) {
+      return {
+        tagName: tagName.toUpperCase(),
+        style: {},
+        attachShadow() {
+          return {
+            appendChild(child) {
+              child.parentNode = this;
+            }
+          };
+        }
+      };
+    }
+  };
+  const window = {};
+  vm.runInNewContext(moduleSource, { document, window });
+
+  const { host, frame } = window.ScrambleFrame.create({
+    className: 'browser-tab-frame',
+    scrambled: true
+  });
+  let boundElement;
+  const controller = {
+    createFrame(element) {
+      boundElement = element;
+      return { element };
+    }
+  };
+  const scramjetFrame = window.ScrambleFrame.bindToSuperJet(controller, frame);
+
+  assert.equal(boundElement, frame);
+  assert.notEqual(boundElement, host);
+  assert.equal(scramjetFrame.element, frame);
+  assert.ok(frame.parentNode);
+});
+
+test('rejects binding the ScrambleFrame host instead of its embedded iframe', () => {
+  const window = {};
+  vm.runInNewContext(moduleSource, { document: { createElement: () => ({}) }, window });
+
+  assert.throws(
+    () => window.ScrambleFrame.bindToSuperJet({ createFrame() {} }, { tagName: 'DIV' }),
+    /embedded iframe element/
+  );
+});
+
 test('unlocks Scramjet audio on user play and proxies blocked playback through Web Audio', async () => {
   const window = {};
   const document = { createElement: () => ({}) };
@@ -175,7 +223,10 @@ test('uses ScrambleFrame for app tabs and inlines it in the single-file build', 
   const adBlockHandler = appSource.match(/getElementById\('adBlockToggle'\)\.addEventListener\('change', event => \{([\s\S]*?)\n  \}\);/)?.[1];
   const globalKeyHandler = appSource.match(/\/\/ Global keybinds\n  window\.addEventListener\('keydown', \(e\) => \{([\s\S]*?)\n  \}\);/)?.[1];
   assert.match(appSource, /window\.ScrambleFrame\.create\(/);
+  assert.match(appSource, /scrambleFrame: true/);
+  assert.match(appSource, /if \(typeof settings\.scrambleFrame !== 'boolean'\) settings\.scrambleFrame = true/);
   assert.match(appSource, /scrambled: settings\.scrambleFrame/);
+  assert.match(appSource, /ScrambleFrame\.bindToSuperJet\(scramjet, tab\.frame\)/);
   assert.match(appSource, /id="scrambleFrameToggle"/);
   assert.match(appSource, /settings\.scrambleFrame = scrambleFrameToggle\.checked/);
   assert.ok(adBlockHandler);
@@ -184,5 +235,5 @@ test('uses ScrambleFrame for app tabs and inlines it in the single-file build', 
   assert.match(appSource, /ScrambleFrame\.installMediaPlaybackFallback\(tab\.frame\.contentWindow\)/);
   assert.match(appSource, /allow: 'autoplay; encrypted-media; fullscreen;/);
   assert.match(appSource, /tab\.frameHost\.classList\.add\('active'\)/);
-  assert.match(singleFileSource, /window\.ScrambleFrame = Object\.freeze\(\{ create, installMediaPlaybackFallback \}\)/);
+  assert.match(singleFileSource, /window\.ScrambleFrame = Object\.freeze\(\{\s*bindToSuperJet,\s*create,\s*installMediaPlaybackFallback/);
 });

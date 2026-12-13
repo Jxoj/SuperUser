@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>SuperUser Proxy</title>
-  <link rel="icon" id="appFavicon" href="/assets/shortcuts/icons/google.png">
+  <link rel="icon" id="appFavicon" href="./assets/shortcuts/icons/google.png">
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
 
@@ -1727,6 +1727,11 @@
       <div class="wisp-finding-bar-wrap">
         <div class="wisp-finding-bar" id="wispFindingBar"></div>
       </div>
+      <label for="wispFindingOverrideSelect">Or choose a Wisp server:</label>
+      <select class="modal-select" id="wispFindingOverrideSelect" aria-label="Wisp server override">
+        <option value="">Automatic discovery</option>
+      </select>
+      <div id="wispFindingOverrideStatus" role="status" aria-live="polite"></div>
     </div>
   </div>
 
@@ -1784,7 +1789,7 @@
             <div class="search-provider-menu" id="searchProviderMenu" role="listbox" aria-label="Search provider" hidden></div>
             <select id="topSearchProvider" aria-hidden="true" tabindex="-1" hidden>
               <option value="startpage">Startpage</option>
-              <option value="duckduckgo">DuckDuckGo</option>
+              <option value="duckduckgo">DuckDuckGo Lite</option>
               <option value="google">Google</option>
               <option value="bing">Bing</option>
               <option value="youtube">YouTube</option>
@@ -1882,7 +1887,7 @@
           </div>
           <div class="page-card" data-searchable="scrambleframe iframe camouflage compatibility">
             <h3>ScrambleFrame</h3>
-            <p>Hide browser frames from basic document-level iframe scans. Turn it off to use regular iframes directly.</p>
+            <p>Place browser frames in a closed shadow root. SuperJet binds directly to the iframe inside the wrapper.</p>
             <label><input type="checkbox" id="scrambleFrameToggle"> Enable ScrambleFrame</label>
           </div>
         </section>
@@ -1904,6 +1909,14 @@
             <h3>Fake loading</h3>
             <p>Show the SuperJet path that would load instead of navigating to the website.</p>
             <label><input type="checkbox" id="fakeLoadingToggle"> Enable fake loading</label>
+          </div>
+          <div class="page-card" data-searchable="wisp websocket server override catalog json">
+            <h3>Wisp server override</h3>
+            <p>Force a server from the configured JSON catalogs. Automatic discovery tries the configured servers.</p>
+            <select class="modal-select" id="wispServerOverrideSelect" aria-label="Wisp server override">
+              <option value="">Automatic discovery</option>
+            </select>
+            <p id="wispServerOverrideStatus" role="status" aria-live="polite">Automatic discovery is selected.</p>
           </div>
         </section>
       </section>
@@ -2056,10 +2069,10 @@
   <!-- ═══════════════════════════════════════════════════════
        SCRAMJET CORE SCRIPTS (CLASSIC SCRIPTS)
   ═══════════════════════════════════════════════════════ -->
-  <script src="/scramjet/scramjet.js"></script>
-  <script src="/controller/controller.api.js"></script>
+  <script src="./scramjet/scramjet.js"></script>
+  <script src="./controller/controller.api.js"></script>
   <!-- Local Epoxy transport bundle (fallback to CDN) -->
-  <script src="/controller/epoxy.js"></script>
+  <script src="./controller/epoxy.js"></script>
   <script>
     const APP_BASE_URL = new URL('./', location.href);
     const APP_BASE = APP_BASE_URL.pathname;
@@ -2067,7 +2080,8 @@
     const appAsset = path => appPath(path);
     const fetchAppAsset = (path, options) => fetch(appPath(path), options);
   </script>
-  <script src="/assets/js/scramble-frame.js"></script>
+  <script src="./assets/js/scramble-frame.js"></script>
+  <script src="./assets/js/netlify-badge.js"></script>
 
   <script>
   /* ═══════════════════════════════════════════════════════
@@ -2350,8 +2364,45 @@
   }
 
   const AD_HOSTS = /(^|\.)((doubleclick|googlesyndication|googleadservices|adnxs|adsrvr|advertising|imasdk|adform|criteo|taboola|outbrain|scorecardresearch)\.)/i;
+  function encodeScramjetRuntimeUrl(value) {
+    if (!value) return value;
+
+    let isHttpTarget = false;
+    if (typeof value === 'string' && /^https?:\/\//i.test(value)) {
+      try {
+        isHttpTarget = ['http:', 'https:'].includes(new URL(value).protocol);
+      } catch {}
+    }
+    if (!isHttpTarget) return encodeURIComponent(value);
+
+    const protocolMarker = value.toLowerCase().startsWith('https://') ? '1' : '0';
+    const remainderStart = protocolMarker === '1' ? 'https://'.length : 'http://'.length;
+    const bytes = new TextEncoder().encode(value.slice(remainderStart));
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return `${protocolMarker}${btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')}`;
+  }
+
+  function decodeScramjetRuntimeUrl(value) {
+    if (!value) return value;
+    if (typeof value === 'string') {
+      const match = /^([01])([A-Za-z0-9_-]+)$/.exec(value);
+      if (match) {
+        try {
+          const base64 = match[2].replace(/-/g, '+').replace(/_/g, '/');
+          const binary = atob(base64 + '='.repeat((4 - base64.length % 4) % 4));
+          const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+          const remainder = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+          const target = `${match[1] === '1' ? 'https://' : 'http://'}${remainder}`;
+          if (['http:', 'https:'].includes(new URL(target).protocol)) return target;
+        } catch {}
+      }
+    }
+    return decodeURIComponent(value);
+  }
+
   const searchUrls = {
-    duckduckgo: query => `https://duckduckgo.com/?q=${encodeURIComponent(query)}`,
+    duckduckgo: query => `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`,
     google: query => `https://www.google.com/search?q=${encodeURIComponent(query)}&hl=en`,
     bing: query => `https://www.bing.com/search?q=${encodeURIComponent(query)}`,
     startpage: query => `https://www.startpage.com/sp/search?query=${encodeURIComponent(query)}`,
@@ -2359,7 +2410,7 @@
   };
   const searchProviders = [
     { id: 'startpage', name: 'Startpage', icon: 'S' },
-    { id: 'duckduckgo', name: 'DuckDuckGo', icon: 'D' },
+    { id: 'duckduckgo', name: 'DuckDuckGo Lite', icon: 'D' },
     { id: 'google', name: 'Google', icon: 'G' },
     { id: 'bing', name: 'Bing', icon: 'b' },
     { id: 'youtube', name: 'YouTube', icon: '▶' }
@@ -2399,9 +2450,12 @@
   let activeTransport = null;
   let sjFrame  = null;
   let isProxyReady = false;
+  let proxyInitializationSequence = 0;
   let allowApplicationUnload = false;
 
   const WISP_STORAGE_KEY = 'superuser_wisp_working';
+  const WISP_OVERRIDE_KEY = 'superuser_wisp_override';
+  let wispServerCatalogPromise = null;
 
   /* ═══════════════════════════════════════════════════════
      WISP TRANSPORT — optimized, Chrome-mimic, 429-resilient
@@ -2453,6 +2507,141 @@
     return localStorage.getItem(WISP_STORAGE_KEY) || 'Auto-discovery';
   }
 
+  async function loadWispServerCatalog() {
+    if (!wispServerCatalogPromise) {
+      wispServerCatalogPromise = (async () => {
+        const catalogResponse = await fetchAppAsset('assets/backend/wisps.json', {
+          cache: 'no-store'
+        });
+        if (!catalogResponse.ok) {
+          throw new Error(`Catalog request failed with HTTP ${catalogResponse.status}`);
+        }
+        const catalog = await catalogResponse.json();
+        if (!Array.isArray(catalog) || catalog.length === 0) {
+          throw new Error('The Wisp catalog is empty or invalid');
+        }
+
+        const groupLabels = {
+          Offical: 'Official',
+          Onyx: 'Official Backup',
+          Opium: 'Mirror 2'
+        };
+        const servers = [];
+        const seenUrls = new Set();
+        for (const entry of catalog) {
+          if (!entry || typeof entry.name !== 'string' || typeof entry.path !== 'string') {
+            throw new Error('The Wisp catalog contains an invalid entry');
+          }
+          const cleanPath = entry.path.replace(/^\/+/, '');
+          if (!cleanPath || cleanPath.split('/').includes('..')) {
+            throw new Error(`The Wisp catalog contains an invalid list path for ${entry.name}`);
+          }
+          const response = await fetchAppAsset(`assets/backend/${cleanPath}`, {
+            cache: 'no-store'
+          });
+          if (!response.ok) {
+            throw new Error(`Could not load ${entry.name} servers (HTTP ${response.status})`);
+          }
+          const urls = await response.json();
+          if (!Array.isArray(urls)) {
+            throw new Error(`${entry.name} server list is not an array`);
+          }
+          for (const url of urls) {
+            if (typeof url !== 'string' || !/^wss?:\/\//i.test(url)) {
+              throw new Error(`${entry.name} server list contains an invalid endpoint`);
+            }
+            if (seenUrls.has(url)) continue;
+            seenUrls.add(url);
+            servers.push({ group: groupLabels[entry.name] || entry.name, url });
+          }
+        }
+        if (servers.length === 0) {
+          throw new Error('No Wisp endpoints were found in the configured server lists');
+        }
+        return servers;
+      })();
+    }
+
+    try {
+      return await wispServerCatalogPromise;
+    } catch (error) {
+      wispServerCatalogPromise = null;
+      throw error;
+    }
+  }
+
+  async function populateWispServerOverride(catalogServers = null) {
+    const selects = [
+      document.getElementById('wispServerOverrideSelect'),
+      document.getElementById('wispFindingOverrideSelect')
+    ].filter(Boolean);
+    if (selects.length === 0) return;
+    const statuses = [
+      document.getElementById('wispServerOverrideStatus'),
+      document.getElementById('wispFindingOverrideStatus')
+    ].filter(Boolean);
+    const savedOverride = localStorage.getItem(WISP_OVERRIDE_KEY) || '';
+    try {
+      const servers = catalogServers || await loadWispServerCatalog();
+      for (const select of selects) {
+        const options = servers.map(server =>
+          new Option(`${server.group}: ${server.url}`, server.url)
+        );
+        select.replaceChildren(new Option('Automatic discovery', ''), ...options);
+      }
+
+      if (savedOverride && !servers.some(server => server.url === savedOverride)) {
+        localStorage.removeItem(WISP_OVERRIDE_KEY);
+        localStorage.removeItem(WISP_STORAGE_KEY);
+        for (const select of selects) select.value = '';
+        for (const status of statuses) {
+          status.textContent = 'The saved server is no longer in the JSON catalogs; automatic discovery is selected.';
+        }
+        return;
+      }
+
+      for (const select of selects) select.value = savedOverride;
+      for (const status of statuses) {
+        status.textContent = savedOverride
+          ? `Manual server selected: ${savedOverride}`
+          : 'Automatic discovery is selected.';
+      }
+    } catch (error) {
+      for (const status of statuses) {
+        status.textContent = `Could not load Wisp server catalogs: ${error.message}`;
+      }
+      addLog(`Could not populate Wisp server override: ${error.message}`, 'err');
+    }
+  }
+
+  async function selectWispServerOverride(url) {
+    try {
+      if (url) {
+        const servers = await loadWispServerCatalog();
+        if (!servers.some(server => server.url === url)) {
+          throw new Error('The selected Wisp server is not in the configured JSON catalogs');
+        }
+        localStorage.setItem(WISP_OVERRIDE_KEY, url);
+      } else {
+        localStorage.removeItem(WISP_OVERRIDE_KEY);
+      }
+      localStorage.removeItem(WISP_STORAGE_KEY);
+      const tab = getActiveTab();
+      await populateWispServerOverride();
+      addLog(url ? `Using manual Wisp server ${url}` : 'Using automatic Wisp server discovery', 'info');
+      const ready = await initScramjetProxy();
+      if (ready && tab && /^https?:\/\//i.test(tab.url)) {
+        loadUrlInFrame(tab.url, true);
+      }
+    } catch (error) {
+      const developerStatus = document.getElementById('wispServerOverrideStatus');
+      const findingStatus = document.getElementById('wispFindingOverrideStatus');
+      if (developerStatus) developerStatus.textContent = error.message;
+      if (findingStatus) findingStatus.textContent = error.message;
+      addLog(`Could not change Wisp server: ${error.message}`, 'err');
+      showToast(`Could not change Wisp server: ${error.message}`, true);
+    }
+  }
   function getWispVersion(wispUrl, preference = settings.wispVersion) {
     if (preference === 'v1') return 1;
     if (preference === 'v2') return 2;
@@ -2516,11 +2705,12 @@
     }
   }
 
-  async function discoverAndConnectWisp(preference = settings.wispVersion) {
+  async function discoverAndConnectWisp(preference = settings.wispVersion, isCurrent = () => true) {
     const screen    = document.getElementById('wispFindingScreen');
     const counterEl = document.getElementById('wispFindingCounter');
     const serverEl  = document.getElementById('wispFindingServer');
     const barEl     = document.getElementById('wispFindingBar');
+    const overrideStatus = document.getElementById('wispServerOverrideStatus');
 
     const ui = (counter, server, barPct) => {
       if (counterEl) counterEl.textContent = counter;
@@ -2528,11 +2718,50 @@
       if (barEl)     barEl.style.width     = `${barPct}%`;
     };
 
+    const overrideUrl = localStorage.getItem(WISP_OVERRIDE_KEY);
+    if (overrideUrl) {
+      const servers = await loadWispServerCatalog();
+      if (!isCurrent()) return null;
+      const server = servers.find(candidate => candidate.url === overrideUrl);
+      if (!server) {
+        localStorage.removeItem(WISP_OVERRIDE_KEY);
+        localStorage.removeItem(WISP_STORAGE_KEY);
+        throw new Error('The selected Wisp server is no longer listed in the JSON catalogs.');
+      }
+
+      screen?.classList.remove('hidden');
+      ui('Connecting to selected server…', `${server.group}: ${server.url}`, 10);
+      addLog(`Connecting to manually selected Wisp server: ${server.url}`, 'info');
+      const result = await attemptConnectWisp(server.url, 10000, preference);
+      if (!isCurrent()) {
+        result?.transport.close?.();
+        return null;
+      }
+      if (!result || result.rateLimited) {
+        result?.transport.close?.();
+        throw new Error(`Selected Wisp server did not pass its connection check: ${server.url}`);
+      }
+
+      localStorage.setItem(WISP_STORAGE_KEY, server.url);
+      const connectedMessage = `Connected to ${server.group}: ${server.url}`;
+      if (overrideStatus) overrideStatus.textContent = connectedMessage;
+      const findingStatus = document.getElementById('wispFindingOverrideStatus');
+      if (findingStatus) findingStatus.textContent = connectedMessage;
+      ui('Connected to selected server', `${server.group}: ${server.url}`, 100);
+      addLog(`Connected to manually selected Wisp server: ${server.url}`, 'ok');
+      screen?.classList.add('hidden');
+      return result;
+    }
+
     const savedUrl = localStorage.getItem(WISP_STORAGE_KEY);
     if (savedUrl?.startsWith('ws')) {
       ui('Checking last working server…', savedUrl, 5);
       addLog(`Checking last working Wisp server (10s timeout): ${savedUrl}`, 'info');
       const savedResult = await attemptConnectWisp(savedUrl, 10000, preference);
+      if (!isCurrent()) {
+        savedResult?.transport.close?.();
+        return null;
+      }
       if (savedResult && !savedResult.rateLimited) {
         addLog(`Verified saved Wisp: ${savedUrl}`, 'ok');
         screen?.classList.add('hidden');
@@ -2545,60 +2774,13 @@
 
     screen?.classList.remove('hidden');
     let retryAttempt = 0;
-    while (true) {
+    while (isCurrent()) {
       retryAttempt++;
       ui('Loading server catalog…', 'Reading assets/backend/wisps.json…', 0);
 
       try {
-        const catalogResponse = await fetchAppAsset('assets/backend/wisps.json', {
-          cache: 'no-store'
-        });
-        if (!catalogResponse.ok) {
-          throw new Error(`Catalog request failed with HTTP ${catalogResponse.status}`);
-        }
-        const catalog = await catalogResponse.json();
-        if (!Array.isArray(catalog) || catalog.length === 0) {
-          throw new Error('The Wisp catalog is empty or invalid');
-        }
-
-        const allServers = [];
-        const groupLabels = {
-          Offical: 'Official',
-          Onyx: 'Official Backup',
-          Opium: 'Mirror 2'
-        };
-        for (const entry of catalog) {
-          if (!entry || typeof entry.name !== 'string' || typeof entry.path !== 'string') {
-            throw new Error('The Wisp catalog contains an invalid entry');
-          }
-          const cleanPath = entry.path.replace(/^\/+/, '');
-          if (!cleanPath || cleanPath.split('/').includes('..')) {
-            throw new Error(`The Wisp catalog contains an invalid list path for ${entry.name}`);
-          }
-          const response = await fetchAppAsset(`assets/backend/${cleanPath}`, {
-            cache: 'no-store'
-          });
-          if (!response.ok) {
-            throw new Error(`Could not load ${entry.name} servers (HTTP ${response.status})`);
-          }
-          const urls = await response.json();
-          if (!Array.isArray(urls)) {
-            throw new Error(`${entry.name} server list is not an array`);
-          }
-          for (const url of urls) {
-            if (typeof url !== 'string' || !/^wss?:\/\//i.test(url)) {
-              throw new Error(`${entry.name} server list contains an invalid endpoint`);
-            }
-            allServers.push({
-              group: groupLabels[entry.name] || entry.name,
-              url
-            });
-          }
-        }
-
-        if (allServers.length === 0) {
-          throw new Error('No Wisp endpoints were found in the configured server lists');
-        }
+        const allServers = await loadWispServerCatalog();
+        if (!isCurrent()) return null;
 
         const total = allServers.length;
         addLog(`Probing all ${total} configured Wisp servers...`, 'info');
@@ -2610,6 +2792,10 @@
           addLog(`[${current}/${total}] Checking ${server.group}: ${server.url}`, 'info');
 
           const result = await attemptConnectWisp(server.url, 10000, preference);
+          if (!isCurrent()) {
+            result?.transport.close?.();
+            return null;
+          }
           if (!result || result.rateLimited) {
             if (result?.rateLimited) {
               result.transport.close?.();
@@ -2625,14 +2811,20 @@
             addLog(`Could not persist Wisp settings: ${error.message}`, 'warn');
           }
           ui(`Connected (${current}/${total})`, `${server.group}: ${server.url}`, 100);
+          if (overrideStatus) overrideStatus.textContent = 'Automatic discovery selected.';
           addLog(`Connected to ${server.group}: ${server.url}`, 'ok');
           await sleep(300);
+          if (!isCurrent()) {
+            result.transport.close?.();
+            return null;
+          }
           screen?.classList.add('hidden');
           return result;
         }
 
         throw new Error(`All ${total} configured Wisp servers failed their 10-second connection check`);
       } catch (error) {
+        if (!isCurrent()) return null;
         const delay = Math.min(retryAttempt * 2000, 10000);
         addLog(`Wisp discovery attempt ${retryAttempt} failed: ${error.message}`, 'err');
         ui(
@@ -2643,19 +2835,28 @@
         await sleep(delay);
       }
     }
+    return null;
   }
 
   async function initScramjetProxy() {
+    const sequence = ++proxyInitializationSequence;
+    const isCurrent = () => sequence === proxyInitializationSequence;
     isProxyReady = false;
     try {
       if (settings.engine === 'gust') {
         addLog('Initializing Wind and discovering the shared Wisp endpoint...', 'info');
-        const wispResult = await discoverAndConnectWisp('v1');
+        const wispResult = await discoverAndConnectWisp('v1', isCurrent);
+        if (!isCurrent()) {
+          wispResult?.transport.close?.();
+          return false;
+        }
         if (!wispResult || !wispResult.transport) {
           throw new Error('Could not connect to any Wisp server.');
         }
+        const previousTransport = activeTransport;
         activeTransport = wispResult.transport;
         if (scramjet) scramjet.setTransport(wispResult.transport);
+        if (previousTransport && previousTransport !== activeTransport) previousTransport.close?.();
         isProxyReady = true;
         updateSystemStatus();
         drainPendingProxyNavigations();
@@ -2670,14 +2871,16 @@
         throw new Error('Service Workers are not supported in this browser.');
       }
 
-      const swUrl = new URL(`${appPath('sw.js')}?v=18`, APP_BASE_URL).href;
+      const swUrl = new URL(`${appPath('sw.js')}?v=19`, APP_BASE_URL).href;
       const reg = await navigator.serviceWorker.register(swUrl, {
         scope: APP_BASE,
         updateViaCache: 'none'
       });
+      if (!isCurrent()) return false;
       addLog(`Service worker registered (scope: ${reg.scope})`, 'ok');
 
       await navigator.serviceWorker.ready;
+      if (!isCurrent()) return false;
 
       if (navigator.serviceWorker.controller?.scriptURL !== swUrl) {
         await new Promise(resolve => {
@@ -2696,6 +2899,7 @@
           onControllerChange();
         });
       }
+      if (!isCurrent()) return false;
 
       if (navigator.serviceWorker.controller?.scriptURL !== swUrl) {
         addLog('Reloading to activate the updated service worker...', 'warn');
@@ -2708,19 +2912,29 @@
       addLog('Service worker controller active and verified', 'ok');
 
       // Auto-discover and connect working Wisp transport
-      const wispResult = await discoverAndConnectWisp();
+      const wispResult = await discoverAndConnectWisp(settings.wispVersion, isCurrent);
+      if (!isCurrent()) {
+        wispResult?.transport.close?.();
+        return false;
+      }
       if (!wispResult || !wispResult.transport) {
         throw new Error('Could not connect to any Wisp server.');
       }
 
       const transport = wispResult.transport;
+      const previousTransport = activeTransport;
       activeTransport = transport;
 
       if (scramjet) {
         scramjet.setTransport(transport);
+        if (previousTransport && previousTransport !== transport) previousTransport.close?.();
       } else {
         addLog('Initializing SuperJet controller & WASM...', 'info');
         const { registry: urlRegistry } = await import(appPath('assets/js/codecs.js'));
+        if (!isCurrent()) {
+          transport.close?.();
+          return false;
+        }
         scramjetUrlRegistry = urlRegistry;
         scramjet = new Controller({
           serviceworker: sw,
@@ -2732,8 +2946,8 @@
             injectPath: appPath('controller/controller.inject.js'),
             wasmPath: appPath('scramjet/scramjet.wasm'),
             codec: {
-              encode: value => urlRegistry.encodeScramjetUrl(value),
-              decode: value => urlRegistry.decodeScramjetUrl(value)
+              encode: encodeScramjetRuntimeUrl,
+              decode: decodeScramjetRuntimeUrl
             }
           },
           scramjetConfig: {
@@ -2743,7 +2957,10 @@
               allowFailedIntercepts: true,
               encapsulateWorkers: false,
               destructureRewrites: true,
-              allowInvalidJs: true
+              allowInvalidJs: true,
+              sourcemaps: false,
+              debugTrampolines: false,
+              debugSourceURL: false
             },
             siteFlags: {
               'youtube.com': { allowFailedIntercepts: true, encapsulateWorkers: false },
@@ -2754,9 +2971,11 @@
           }
         });
         await scramjet.wait();
+        if (!isCurrent()) return false;
         addLog('SuperJet controller ready and synchronized', 'ok');
       }
 
+      if (!isCurrent()) return false;
       isProxyReady = true;
       applyEnglishPreferences();
       updateSystemStatus();
@@ -2773,8 +2992,17 @@
       addLog('SuperJet proxy is online and ready for traffic', 'ok');
       return true;
     } catch (err) {
+      if (!isCurrent()) return false;
       console.error(err);
       addLog(`Wisp/proxy connection failed: ${err.message}`, 'err');
+      const overrideStatus = document.getElementById('wispServerOverrideStatus');
+      if (localStorage.getItem(WISP_OVERRIDE_KEY) && overrideStatus) {
+        overrideStatus.textContent = `Connection failed: ${err.message}`;
+      }
+      const findingStatus = document.getElementById('wispFindingOverrideStatus');
+      if (localStorage.getItem(WISP_OVERRIDE_KEY) && findingStatus) {
+        findingStatus.textContent = `Connection failed: ${err.message}`;
+      }
       showToast('Proxy Error: ' + err.message, true);
       return false;
     }
@@ -3061,29 +3289,114 @@
     return url;
   }
 
-  // Google language switch: route through /en internally for English UI
   function getEffectiveLoadUrl(url) {
-    try {
-      const parsed = new URL(url);
-      if (parsed.hostname === 'google.com' || parsed.hostname === 'www.google.com') {
-        if (parsed.pathname === '/' || parsed.pathname === '') {
-          return `${parsed.protocol}//${parsed.hostname}/en${parsed.search}${parsed.hash}`;
-        }
-      }
-    } catch (_) {}
     return url;
   }
 
-  // Google display: keep clean google.com in the URL bar
-  function getDisplayUrl(url) {
+  const DUCKDUCKGO_LITE_STYLE_ID = 'superuser-duckduckgo-lite-style';
+  const DUCKDUCKGO_LITE_CSS = `
+    html { background: #f2f5f8 !important; }
+    body {
+      box-sizing: border-box !important;
+      max-width: 900px !important;
+      margin: 24px auto !important;
+      padding: 24px 30px 48px !important;
+      background: #fff !important;
+      color: #263445 !important;
+      font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif !important;
+    }
+    table { border-collapse: separate !important; border-spacing: 0 9px !important; }
+    td { padding: 4px 8px !important; vertical-align: top !important; }
+    a { color: #1768ad !important; text-decoration: none !important; }
+    a:hover { text-decoration: underline !important; }
+    a:visited { color: #65539a !important; }
+    input[type="text"], input[type="search"], input[name="q"] {
+      box-sizing: border-box !important;
+      min-height: 38px !important;
+      padding: 7px 11px !important;
+      border: 1px solid #cbd5df !important;
+      border-radius: 8px !important;
+      background: #fff !important;
+      color: #263445 !important;
+      font: inherit !important;
+    }
+    input[type="submit"], button {
+      min-height: 36px !important;
+      padding: 6px 13px !important;
+      border: 1px solid #d5dee7 !important;
+      border-radius: 8px !important;
+      background: #f5f8fb !important;
+      color: #34465a !important;
+      font: inherit !important;
+      cursor: pointer !important;
+    }
+    .result-link a, a.result-link { font-size: 17px !important; font-weight: 600 !important; }
+    .result-snippet { color: #4a596a !important; }
+    .result-url { color: #527b59 !important; font-size: 12px !important; }
+    @media (max-width: 600px) {
+      body { margin: 0 auto !important; padding: 16px 14px 32px !important; }
+      td { padding-right: 3px !important; padding-left: 3px !important; }
+    }
+  `;
+
+  function applyDuckDuckGoLiteStyles(tab) {
+    let target;
     try {
-      const parsed = new URL(url);
-      if (parsed.hostname === 'google.com' || parsed.hostname === 'www.google.com') {
-        if (parsed.pathname === '/en' || parsed.pathname === '/en/') {
-          return `${parsed.protocol}//${parsed.hostname}${parsed.search}${parsed.hash}`.replace(/\/$/, '');
-        }
+      target = new URL(tab.url);
+    } catch {
+      return;
+    }
+    if (target.hostname !== 'lite.duckduckgo.com' || !target.pathname.startsWith('/lite')) return;
+
+    const doc = tab.frame?.contentDocument;
+    if (!doc?.documentElement || doc.getElementById(DUCKDUCKGO_LITE_STYLE_ID)) return;
+    const style = doc.createElement('style');
+    style.id = DUCKDUCKGO_LITE_STYLE_ID;
+    style.textContent = DUCKDUCKGO_LITE_CSS;
+    (doc.head || doc.documentElement).appendChild(style);
+  }
+
+  function getScramjetLinkTarget(tab, href) {
+    let target;
+    try {
+      target = new URL(href, tab.url || APP_BASE_URL);
+    } catch {
+      return href;
+    }
+    if (target.origin !== location.origin) return target.href;
+
+    const proxyPrefix = new URL(appPath(SCRAMJET_PREFIX), APP_BASE_URL).pathname;
+    if (!target.pathname.startsWith(proxyPrefix)) return target.href;
+    const segments = target.pathname.slice(proxyPrefix.length).split('/').reverse();
+    const decodedTarget = segments.map(segment => {
+      try {
+        return globalThis.SuperUserRegistry?.decodeNative(segment) || '';
+      } catch {
+        return '';
       }
-    } catch (_) {}
+    }).find(segment => /^https?:\/\//i.test(segment));
+    return decodedTarget || target.href;
+  }
+
+  function unwrapDuckDuckGoLiteRedirect(pageUrl, destinationUrl) {
+    try {
+      const page = new URL(pageUrl);
+      if (page.hostname !== 'lite.duckduckgo.com' || !page.pathname.startsWith('/lite')) return '';
+      const redirect = new URL(destinationUrl, page);
+      if (
+        !['duckduckgo.com', 'lite.duckduckgo.com'].includes(redirect.hostname) ||
+        !/^\/l\/?$/.test(redirect.pathname)
+      ) return '';
+      const destination = redirect.searchParams.get('uddg');
+      if (!destination) return '';
+      const target = new URL(destination);
+      return ['http:', 'https:'].includes(target.protocol) ? target.href : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function getDisplayUrl(url) {
     return url;
   }
 
@@ -3144,14 +3457,24 @@
       return;
     }
     const isOffline = status === 'offline';
+    const isForbidden = status === 403;
+    const isRateLimited = status === 429;
     document.getElementById('browserErrorCode').textContent =
       typeof status === 'number' ? String(status) : 'OFFLINE';
     document.getElementById('browserErrorLabel').textContent =
-      isOffline ? 'Proxy unavailable' : 'Page could not be loaded';
+      isOffline ? 'Proxy unavailable'
+      : isForbidden ? 'Access denied by website'
+      : isRateLimited ? 'Rate limited by website'
+      : 'Page could not be loaded';
     document.getElementById('browserErrorTitle').textContent =
-      isOffline ? 'The proxy is not connected.' : 'The site could not complete your request.';
+      isOffline ? 'The proxy is not connected.'
+      : isForbidden ? 'The website refused this request.'
+      : isRateLimited ? 'The website is temporarily limiting requests.'
+      : 'The site could not complete your request.';
     document.getElementById('browserErrorMessage').textContent =
       isOffline ? 'Reconnect to a Wisp server in Settings, then retry this page.'
+      : isForbidden ? 'The site or its protection service returned HTTP 403. Try another Wisp server in Developer Settings, or retry later.'
+      : isRateLimited ? 'The site returned HTTP 429. Wait before retrying, or try another Wisp server in Developer Settings.'
       : `The website returned HTTP ${status}. You can retry the request or open a new tab.`;
     document.getElementById('browserErrorUrl').textContent = url;
     frameLoader.classList.add('hidden');
@@ -3274,8 +3597,10 @@
       browserFrames.appendChild(tab.frameHost);
       tab.frame.addEventListener('load', () => {
         tab.navigationPending = false;
+        applyDuckDuckGoLiteStyles(tab);
         if (tab.frame.dataset.engine === 'scramjet') {
           window.ScrambleFrame.installMediaPlaybackFallback(tab.frame.contentWindow);
+          window.NetlifyBadgeRemover.install(tab.frame);
         }
         try {
           tab.frame.contentDocument?.addEventListener('pointerdown', closeContextMenu, true);
@@ -3287,7 +3612,7 @@
       }, 3000);
     }
     if (!internalUrl && !usesGust && !tab.sjFrame) {
-      tab.sjFrame = scramjet.createFrame(tab.frame);
+      tab.sjFrame = window.ScrambleFrame.bindToSuperJet(scramjet, tab.frame);
     }
 
     document.querySelectorAll('.browser-tab-frame').forEach(frame => frame.classList.remove('active'));
@@ -3651,9 +3976,24 @@
       } catch (_) {}
       try {
         doc.addEventListener('click', function(e) {
+          if (e.defaultPrevented) return;
           const a = e.target?.closest?.('a[href]');
           if (!a) return;
-          const h = a.href;
+          const h = getScramjetLinkTarget(tab, a.href);
+          const directSearchTarget = unwrapDuckDuckGoLiteRedirect(tab.url, h);
+          if (directSearchTarget) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (
+              a.target === '_blank' || a.target === '_new' ||
+              e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey
+            ) {
+              createTab(directSearchTarget);
+            } else if (tab.id === activeTabId) {
+              navigate(directSearchTarget);
+            }
+            return;
+          }
           if (/\.user\.js(?:\?.*)?$/i.test(h) || /greasyfork\.org\/.*\/scripts\/\d+\/code\//i.test(h)) {
             e.preventDefault();
             e.stopPropagation();
@@ -3847,6 +4187,7 @@
     const developerPanel = document.querySelector('[data-settings-panel="developer"]');
     if (developerButton) developerButton.hidden = !enabled;
     if (developerPanel) developerPanel.hidden = !enabled;
+    if (enabled) populateWispServerOverride();
     if (enabled && focusPage) activateSettingsPage('developer');
   }
 
@@ -4308,6 +4649,11 @@ window.addEventListener('message', event => {
   }
   document.getElementById('wispVersionSelect').addEventListener('change', onWispVersionChange);
   document.getElementById('wispVersionSelectPage').addEventListener('change', onWispVersionChange);
+  for (const id of ['wispServerOverrideSelect', 'wispFindingOverrideSelect']) {
+    document.getElementById(id).addEventListener('change', event => {
+      selectWispServerOverride(event.currentTarget.value);
+    });
+  }
   document.getElementById('topSearchProvider').value = settings.searchProvider;
   if (!searchProviders.some(provider => provider.id === settings.searchProvider)) {
     settings.searchProvider = 'duckduckgo';
@@ -5318,6 +5664,7 @@ window.addEventListener('message', event => {
   renderShortcuts();
   renderBookmarksBar();
   let restoredTabs = false;
+  populateWispServerOverride();
   initScramjetProxy().then(ready => {
     if (ready && !restoredTabs) {
       restoredTabs = true;

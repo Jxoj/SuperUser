@@ -87,5 +87,19 @@
     return { host, frame };
   }
 
-  window.ScrambleFrame = Object.freeze({ create, installMediaPlaybackFallback });
+  function bindToSuperJet(controller, frame) {
+    if (frame?.tagName !== 'IFRAME') {
+      throw new TypeError('SuperJet must be bound to the embedded iframe element');
+    }
+    if (typeof controller?.createFrame !== 'function') {
+      throw new TypeError('SuperJet controller does not support frame creation');
+    }
+    return controller.createFrame(frame);
+  }
+
+  window.ScrambleFrame = Object.freeze({
+    bindToSuperJet,
+    create,
+    installMediaPlaybackFallback
+  });
 })();

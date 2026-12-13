@@ -13,6 +13,29 @@ const pageBridgeSource = engineSource.slice(pageBridgeStart, pageBridgeEnd).trim
 const resourceTaskStart = engineSource.indexOf('  async function mapResourceTasks(');
 const resourceTaskEnd = engineSource.indexOf('\n  async function runResourceJobs', resourceTaskStart);
 const resourceTaskSource = engineSource.slice(resourceTaskStart, resourceTaskEnd);
+const rewriteResourcesStart = engineSource.indexOf('  async function rewriteResources(');
+const rewriteResourcesEnd = engineSource.indexOf('\n  async function getPageFavicon', rewriteResourcesStart);
+const rewriteResourcesSource = engineSource.slice(rewriteResourcesStart, rewriteResourcesEnd);
+
+test('Wind unwraps DuckDuckGo Lite result redirects before navigating', () => {
+  const start = engineSource.indexOf('  function unwrapDuckDuckGoLiteRedirect(');
+  const end = engineSource.indexOf('\n\n  function pageBridge', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const context = { URL };
+  vm.runInNewContext(
+    `${engineSource.slice(start, end)}\nglobalThis.unwrapRedirect = unwrapDuckDuckGoLiteRedirect;`,
+    context
+  );
+  assert.equal(
+    context.unwrapRedirect(
+      'https://lite.duckduckgo.com/lite/?q=sample',
+      'https://duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2F'
+    ),
+    'https://example.com/'
+  );
+  assert.match(engineSource, /unwrapDuckDuckGoLiteRedirect\(activeUrl, navigationUrl\.href\)/);
+});
 
 function createEngineHarness({ loadError, fetchFailures = 0 } = {}) {
   const messages = [];
@@ -196,6 +219,66 @@ test('bounds concurrent resource work and preserves result order', async () => {
   assert.deepEqual(Array.from(results), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18]);
   assert.match(engineSource, /mapResourceTasks\(imports/);
   assert.match(engineSource, /mapResourceTasks\(resources/);
+});
+
+test('rewrites image preloads and page icons into data URLs', async () => {
+  const rewritten = [];
+  const links = [
+    {
+      tagName: 'LINK',
+      as: 'image',
+      relList: { contains: rel => rel === 'preload' },
+      hasAttribute: name => name === 'href',
+      getAttribute: () => '/assets/hero.webp',
+      setAttribute: (name, value) => rewritten.push([name, value])
+    },
+    {
+      tagName: 'LINK',
+      as: '',
+      relList: { contains: rel => rel === 'icon' },
+      hasAttribute: name => name === 'href',
+      getAttribute: () => '/favicon.ico',
+      setAttribute: (name, value) => rewritten.push([name, value])
+    }
+  ];
+  const document = {
+    querySelectorAll(selector) {
+      return selector.includes('link[rel~="preload"]') || selector.includes('link[rel~="icon"]')
+        ? links
+        : [];
+    }
+  };
+  const requested = [];
+  const context = {
+    document,
+    URL,
+    mapResourceTasks: async (items, run) => Promise.all(items.map(run)),
+    runResourceJobs: async jobs => Promise.all(jobs.map(job => job())),
+    fetchResource: async url => {
+      requested.push(url.href);
+      return {
+        status: 200,
+        type: 'image/webp',
+        body: new Uint8Array([1, 2, 3]).buffer
+      };
+    },
+    rewriteCss: async css => css,
+    responseDataUrl: () => 'data:image/webp;base64,AQID',
+    console
+  };
+  await vm.runInNewContext(
+    `(async () => { ${rewriteResourcesSource}; await rewriteResources(document, 'https://example.com/page'); })()`,
+    context
+  );
+
+  assert.deepEqual(requested, [
+    'https://example.com/assets/hero.webp',
+    'https://example.com/favicon.ico'
+  ]);
+  assert.deepEqual(rewritten, [
+    ['href', 'data:image/webp;base64,AQID'],
+    ['href', 'data:image/webp;base64,AQID']
+  ]);
 });
 
 test('retries transient GUST resource failures and reports loaded after the frame load', async () => {

@@ -177,18 +177,22 @@
 
   async function rewriteResources(doc, baseUrl) {
     const jobs = [];
-    for (const element of doc.querySelectorAll('script[src], link[rel~="stylesheet"][href], img[src], source[src], video[src], audio[src], video[poster], input[type="image"][src], object[data]')) {
+    for (const element of doc.querySelectorAll('script[src], link[rel~="stylesheet"][href], link[rel~="preload"][href], link[rel~="icon"][href], img[src], source[src], video[src], audio[src], video[poster], input[type="image"][src], object[data]')) {
       const attribute = element.hasAttribute('src') ? 'src'
         : element.hasAttribute('href') ? 'href'
           : element.hasAttribute('poster') ? 'poster' : 'data';
       const rawUrl = element.getAttribute(attribute);
       if (!rawUrl || /^(?:data:|blob:|javascript:|#)/i.test(rawUrl)) continue;
+      const isPreload = element.tagName === 'LINK' && element.relList.contains('preload');
+      if (isPreload && !['font', 'image', 'script', 'style'].includes(element.as)) continue;
       jobs.push(async () => {
         try {
           const response = await fetchResource(new URL(rawUrl, baseUrl));
           if (response.status >= 400) throw new Error(`HTTP ${response.status}`);
           const mime = response.type || 'application/octet-stream';
-          const content = element.tagName === 'LINK' && element.relList.contains('stylesheet')
+          const isStylesheet = element.tagName === 'LINK' &&
+            (element.relList.contains('stylesheet') || (isPreload && element.as === 'style'));
+          const content = isStylesheet
             ? await rewriteCss(decodeText(response.body), response.url || baseUrl)
             : response.body;
           const bytes = typeof content === 'string' ? new TextEncoder().encode(content).buffer : content;
@@ -278,6 +282,24 @@
       `(${pageBridge.toString()})(${JSON.stringify(baseUrl)},${JSON.stringify(origin)},` +
       `${JSON.stringify(localStorageSeed)},${JSON.stringify(sessionStorageSeed)});`;
     doc.head.insertBefore(bridge, base.nextSibling);
+  }
+
+  function unwrapDuckDuckGoLiteRedirect(pageUrl, destinationUrl) {
+    try {
+      const page = new URL(pageUrl);
+      if (page.hostname !== 'lite.duckduckgo.com' || !page.pathname.startsWith('/lite')) return '';
+      const redirect = new URL(destinationUrl, page);
+      if (
+        !['duckduckgo.com', 'lite.duckduckgo.com'].includes(redirect.hostname) ||
+        !/^\/l\/?$/.test(redirect.pathname)
+      ) return '';
+      const destination = redirect.searchParams.get('uddg');
+      if (!destination) return '';
+      const target = new URL(destination);
+      return ['http:', 'https:'].includes(target.protocol) ? target.href : '';
+    } catch {
+      return '';
+    }
   }
 
   function pageBridge(baseUrl, origin, localSeed, sessionSeed) {
@@ -650,7 +672,9 @@
   }
 
   async function navigate(url, options = {}) {
-    const target = new URL(url, activeUrl || location.href);
+    const navigationUrl = new URL(url, activeUrl || location.href);
+    const directUrl = unwrapDuckDuckGoLiteRedirect(activeUrl, navigationUrl.href);
+    const target = new URL(directUrl || navigationUrl.href);
     if (!['http:', 'https:'].includes(target.protocol)) {
       throw new Error(`Wind engine cannot load ${target.protocol} URLs`);
     }

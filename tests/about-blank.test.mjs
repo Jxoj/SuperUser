@@ -21,6 +21,20 @@ test('resolves app assets from the loaded app URL inside an about:blank wrapper'
   );
 });
 
+test('root entrypoint resolves runtime files through their actual folders', () => {
+  for (const path of [
+    'scramjet/scramjet.js',
+    'controller/controller.api.js',
+    'controller/epoxy.js',
+    'assets/js/scramble-frame.js',
+    'assets/js/netlify-badge.js'
+  ]) {
+    assert.ok(appSource.includes(`src="./${path}"`), path);
+    assert.ok(!appSource.includes(`src="/${path}"`), path);
+  }
+  assert.ok(appSource.includes('href="./assets/shortcuts/icons/google.png"'));
+});
+
 test('only the top-level app auto-launches into about:blank after startup setup', () => {
   assert.match(
     appSource,

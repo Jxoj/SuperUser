@@ -155,6 +155,7 @@ def build_inline_asset_runtime(document: str) -> str:
 
     for relative, data_url in image_assets.items():
         document = document.replace(f'="/{relative}"', f'="{data_url}"')
+        document = document.replace(f'="./{relative}"', f'="{data_url}"')
     return document
 
 

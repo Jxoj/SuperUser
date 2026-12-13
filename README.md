@@ -13,6 +13,8 @@ SuperUser is a browser-style web app with two selectable proxy engines:
 
 SuperJet is selected by default. Existing installations with the former Wind
 default are migrated once; other saved engine preferences are retained.
+Searches default to DuckDuckGo Lite, with a small local style adjustment for
+its results page and redirect links unwrapped to their direct destinations.
 
 ## Requirements and deployment
 
@@ -36,6 +38,10 @@ requests. SuperUser's URL registry stores navigation targets in IndexedDB and
 generates opaque, content-addressed paths; the service worker resolves
 registered paths and hands navigation to the native Scramjet route. If registry
 encoding is unavailable, the app falls back to the native encoded route.
+Developer settings or the Wisp discovery screen can pin SuperJet to any Wisp
+endpoint in the configured JSON catalogs, bypassing automatic server
+discovery. SuperJet also removes known Netlify badge elements from proxied
+pages.
 
 The selectable engine label is SuperJet; Scramjet remains the upstream engine
 technology underneath it. The URL registry and route behavior are SuperUser
@@ -45,9 +51,11 @@ integration layers, not a separate proxy server.
 
 Wind adapts GUST's libcurl/WISP transport for SuperUser's browser frame. It
 shares the discovered Wisp URL with SuperJet and uses Wisp v1. HTML resources,
-stylesheets, `srcset` candidates, and dynamic media are fetched through that
-session. Resource work is bounded and CSS imports, CSS URLs, and responsive
-image candidates are fetched concurrently.
+stylesheets, supported preloads, page icons, `srcset` candidates, and dynamic
+media are fetched through that session. Wind embeds static resources as data
+URLs in a reconstructed `srcdoc` document, then bridges dynamic page requests
+through the same Wisp session. Resource work is bounded and CSS imports, CSS
+URLs, and responsive image candidates are fetched concurrently.
 
 Wind is a SuperUser-maintained adapter, not the original GUST browser UI. See
 [`internals/gust/README.md`](./internals/gust/README.md) for upstream
@@ -57,9 +65,10 @@ attribution and the vendored runtime license.
 
 Browser tabs use [`assets/js/scramble-frame.js`](./assets/js/scramble-frame.js)
 by default. It places each tab iframe in a closed shadow root and forwards
-media permissions. Settings → Personalization can disable the wrapper and use
-a regular iframe. This is DOM encapsulation only; it does not conceal requests
-from browser developer tools or provide server-side security.
+media permissions. SuperJet binds the iframe inside that wrapper to the
+Scramjet controller. Settings → Personalization can disable the wrapper and
+use a regular iframe. This is DOM encapsulation only; it does not conceal
+requests from browser developer tools or provide server-side security.
 
 ## Build and tests
 
@@ -68,6 +77,10 @@ Build the single-file distribution with:
 ```sh
 python build_singlefile.py
 ```
+
+The root `index.html` is the folder-based app and uses its adjacent runtime
+directories. The generated self-contained entrypoint belongs only at
+`singlefile/index.html`.
 
 Run the test suite with:
 

@@ -1,1 +1,0 @@
-okay make about include aversion number which if clicked 5 times enables devlopermode whic makes new settings tab appear called devloper in the settings you can toggle fake loading which instead loading sites shows the path it was going to load (the scramjet urll) and make it so if you click away from right click menu it disapears

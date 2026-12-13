@@ -6,6 +6,7 @@ import { before, test } from 'node:test';
 import { ladder, prefixes } from '../assets/js/config.js';
 
 const records = new Map();
+const appSource = await readFile(new URL('../index.html', import.meta.url), 'utf8');
 const database = {
   objectStoreNames: { contains: () => true },
   transaction() {
@@ -148,6 +149,32 @@ test('Scramjet codec encodes HTTP URLs opaquely and preserves other URL schemes'
 
   const dataUrl = 'data:text/plain,hello world';
   assert.equal(registry.decodeScramjetUrl(registry.encodeScramjetUrl(dataUrl)), dataUrl);
+});
+
+test('Scramjet runtime codecs work when serialized without the app registry closure', () => {
+  const start = appSource.indexOf('  function encodeScramjetRuntimeUrl(');
+  const end = appSource.indexOf('\n\n  const searchUrls', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const codecSource = appSource.slice(start, end);
+  const context = {
+    URL,
+    TextEncoder,
+    btoa,
+    TextDecoder,
+    Uint8Array,
+    atob
+  };
+  runInNewContext(
+    `${codecSource}\nglobalThis.runtimeEncode = encodeScramjetRuntimeUrl;\nglobalThis.runtimeDecode = decodeScramjetRuntimeUrl;`,
+    context
+  );
+  const { runtimeEncode, runtimeDecode } = context;
+  const target = 'https://example.com/Path/雪?q=hello%20world#section';
+  const encoded = runtimeEncode(target);
+  assert.equal(encoded, registry.encodeScramjetUrl(target));
+  assert.equal(runtimeDecode(encoded), target);
+  assert.equal(runtimeDecode(runtimeEncode('data:text/plain,hello world')), 'data:text/plain,hello world');
 });
 
 test('all ladder forms are detected and decoded by the request helpers', async () => {
