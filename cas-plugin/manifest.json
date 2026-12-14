@@ -1,5 +1,5 @@
 {
   "name": "SuperUser Browser",
   "icon": "icon.svg",
-  "desc": "Create isolated SuperUser browser sessions from Cas apps."
+  "desc": "Embed and control isolated SuperUser browser instances from Cas apps."
 }

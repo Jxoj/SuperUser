@@ -6,6 +6,9 @@ SuperUser uses only GUST's libcurl/WISP transport from
 `3b2eedf895cd6d8fbe97fe9f8343d9b9b63f0dd8`. The original GUST browser
 interface and its browser-specific features are not included; `engine.html`
 and `engine.js` are SuperUser's adapter and integration.
+GUST's optional Chrome extension at the pinned revision is only a Manifest V3
+launcher for its browser UI; it does not provide Chrome Web Store/CRX
+installation or an extension runtime for SuperUser.
 
 - `libcurl.js` and `libcurl.wasm` provide the vendored libcurl/WISP transport.
 - `engine.html` and `engine.js` are a small SuperUser adapter that loads pages

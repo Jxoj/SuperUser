@@ -29,6 +29,45 @@ support. SuperJet registers the root `/sw.js` worker when selected. The
 single-file build still requires its adjacent runtime assets, including the
 service worker and WebAssembly files.
 
+## Navigation defaults
+
+The home shortcuts omit Google; a YouTube shortcut sits next to Flux and opens
+the `su://flux` video explorer. YouTube destinations are redirected to Flux by
+default, including address-bar navigation and intercepted links. Saved YouTube
+tiles are restored beside Flux, while Google tiles are removed. Flux uses
+public Piped community instances for search and metadata, then plays with the
+official privacy-enhanced YouTube embed; users do not need API keys. Flux
+discovers instances from Piped's published list and tries alternatives when a
+server is unavailable. Requests are tried in sequence, so failed instances may
+also receive search terms. These independently operated servers can still fail or
+rate-limit. Flux loads as a first-party internal page, while its Piped
+instance-discovery and API requests use the host's SuperJet Wisp transport.
+Its official player iframe also routes through SuperJet rather than loading
+directly from the browser, including when Wind is selected. Flux does not use
+Piped stream URLs or bypass playback restrictions. Artwork is fetched through
+the same Wisp transport; Piped-proxy image URLs are resolved to their
+allowlisted YouTube image host so an invalid proxy TLS certificate does not
+break thumbnails or channel avatars: artwork tries the Piped image proxy first,
+then falls back to the allowlisted YouTube image host over Wisp. Proxied
+YouTube embeds include SuperUser's origin as their HTTP referrer to satisfy the
+player's embed identification check. If a Wisp connection drops during
+navigation, failover excludes that endpoint for the retry. Flux also has a
+personalized English-music feed,
+channel subscriptions, local playlists, and a Shorts view when Piped returns
+short-form metadata. The Games internal is a searchable, alphabetized UGP
+catalog; it reads cover metadata from each UGP game page, falls back to the
+title's initial, and opens game pages directly from jsDelivr (with GitHub as a
+fallback), outside the browser proxy and without a sandboxed `srcdoc` frame.
+The Movies shortcut opens the bundled `internals/movies/index.html` page via
+`su://movies`. Its Cinemeta/AniList metadata and poster requests go through the
+active SuperJet Wisp transport, as do the configured third-party playback
+iframes; Movies remains an internal SuperUser page rather than navigating the
+whole tab to an external site.
+Cas-created instances can override the redirect with `youtubeRedirectUrl` or
+disable the instance-level redirect.
+CAPTCHA and bot-check pages remain for users to complete; SuperUser does not
+automate or bypass those challenges.
+
 ## Engine details
 
 ### SuperJet
@@ -76,6 +115,12 @@ Build the single-file distribution with:
 
 ```sh
 python build_singlefile.py
+```
+
+Build the Cas plugin with its complete browser bundle using:
+
+```sh
+python build_cas_plugin.py
 ```
 
 The root `index.html` is the folder-based app and uses its adjacent runtime

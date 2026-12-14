@@ -1,0 +1,1743 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Flux | SuperUser</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px/1.5 Inter, ui-sans-serif, system-ui, sans-serif;
+      background: #0f0f0f;
+      color: #f1f1f1;
+      --panel: #181818;
+      --panel-raised: #272727;
+      --line: #303030;
+      --muted: #aaa;
+      --accent: #39e75f;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background: #0f0f0f;
+    }
+    button, input { font: inherit; }
+    button { color: inherit; cursor: pointer; }
+    .comet-field { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+    .comet {
+      position: absolute;
+      top: -5vh;
+      left: -18vw;
+      width: 170px;
+      height: 2px;
+      border-radius: 50%;
+      background: linear-gradient(90deg, transparent, #39e75f33 56%, #b8ffca 92%, transparent);
+      opacity: 0;
+      transform: rotate(-32deg);
+      animation: comet-flight 13s linear infinite;
+    }
+    .comet::after {
+      position: absolute;
+      top: -2px;
+      right: 22px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #d8ffe0;
+      box-shadow: 0 0 12px 3px #39e75f99;
+      content: "";
+    }
+    .comet-two { animation-delay: 4.2s; animation-duration: 16s; }
+    .comet-three { animation-delay: 8.1s; animation-duration: 19s; }
+    @keyframes comet-flight {
+      0% { transform: translate3d(0, 0, 0) rotate(-32deg); opacity: 0; }
+      7% { opacity: .8; }
+      22% { opacity: 0; }
+      100% { transform: translate3d(125vw, 115vh, 0) rotate(-32deg); opacity: 0; }
+    }
+    .shell { position: relative; z-index: 1; min-height: 100vh; transition: opacity .32s ease; }
+    body.intro-pending .shell { opacity: 0; }
+    .flux-intro {
+      position: fixed;
+      inset: 0;
+      z-index: 5;
+      display: grid;
+      place-items: center;
+      background: #0f0f0f;
+      pointer-events: none;
+    }
+    .intro-mark, .brand-mark {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 46px;
+      height: 46px;
+    }
+    .mark-star { display: block; width: 100%; height: 100%; fill: var(--accent); }
+    .mark-letter {
+      position: absolute;
+      color: #07110a;
+      font-size: 12px;
+      font-weight: 950;
+      line-height: 1;
+    }
+    .intro-mark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      animation: flux-dock .82s cubic-bezier(.2,.8,.2,1) forwards;
+    }
+    .intro-label {
+      margin-top: 98px;
+      color: #f1f1f1;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .18em;
+      animation: flux-label-out .55s ease forwards;
+    }
+    @keyframes flux-dock {
+      from { transform: translate(-50%,-50%) scale(2.4) rotate(-24deg); }
+      to { transform: translate(calc(-50vw + 98px), calc(-50vh + 32px)) scale(1); }
+    }
+    @keyframes flux-label-out {
+      to { opacity: 0; transform: translateY(8px); }
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 4;
+      display: flex;
+      height: 64px;
+      align-items: center;
+      gap: 28px;
+      padding: 0 24px;
+      background: #0f0f0f;
+    }
+    .brand-group { display: flex; flex: 0 0 215px; align-items: center; gap: 18px; }
+    .icon-button {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+    }
+    .icon-button:hover, .sidebar-link:hover { background: var(--panel-raised); }
+    .icon-button svg, .search button svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 2;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
+    .brand-mark { width: 34px; height: 34px; }
+    .brand-mark .mark-letter { font-size: 10px; }
+    .brand-name { font-size: 18px; font-weight: 800; letter-spacing: -.04em; }
+    .search { display: flex; flex: 1; max-width: 720px; margin: 0 auto; }
+    input {
+      min-width: 0;
+      border: 1px solid #303030;
+      outline: 0;
+      background: #121212;
+      color: #f1f1f1;
+    }
+    input:focus { border-color: #3f3f3f; }
+    .search input {
+      width: 100%;
+      height: 42px;
+      padding: 0 18px;
+      border-radius: 999px 0 0 999px;
+      font-size: 16px;
+    }
+    .search button {
+      display: grid;
+      width: 64px;
+      flex: 0 0 64px;
+      place-items: center;
+      border: 1px solid #303030;
+      border-left: 0;
+      border-radius: 0 999px 999px 0;
+      background: #222;
+    }
+    .search button:hover { background: #303030; }
+    .app-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: calc(100vh - 64px); }
+    .sidebar {
+      position: sticky;
+      top: 64px;
+      height: calc(100vh - 64px);
+      overflow-y: auto;
+      padding: 12px;
+    }
+    .sidebar-nav { display: grid; gap: 4px; }
+    .sidebar-link {
+      display: flex;
+      min-height: 44px;
+      align-items: center;
+      gap: 22px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: #f1f1f1;
+      text-align: left;
+      font-size: 14px;
+    }
+    .sidebar-link.active { background: #272727; font-weight: 700; }
+    .sidebar-icon { width: 20px; color: #f1f1f1; font-size: 19px; text-align: center; }
+    .sidebar-divider { height: 1px; margin: 14px 0; background: #303030; }
+    .sidebar-note { padding: 0 14px; color: var(--muted); font-size: 12px; }
+    .sidebar-note strong { display: block; margin-bottom: 5px; color: #f1f1f1; font-size: 13px; }
+    .sidebar-subheading { margin: 0 14px 7px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .sidebar-list { display: grid; gap: 3px; }
+    .sidebar details { padding: 0 14px; }
+    .sidebar summary { width: fit-content; color: var(--muted); font-size: 12px; cursor: pointer; }
+    .instance-info { margin-top: 10px; color: var(--muted); font-size: 11px; }
+    #instanceStatus { margin-top: 8px; color: var(--accent); font-size: 11px; }
+    .main-content { min-width: 0; padding: 20px clamp(18px, 3vw, 48px) 48px; }
+    .content-heading { margin-bottom: 18px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: 22px; letter-spacing: -.02em; }
+    #status { min-height: 20px; margin-top: 4px; color: var(--muted); font-size: 12px; }
+    .category-strip { display: flex; gap: 12px; overflow-x: auto; margin: 0 -2px 24px; padding: 0 2px 4px; scrollbar-width: none; }
+    .category-strip::-webkit-scrollbar { display: none; }
+    .chip {
+      flex: 0 0 auto;
+      padding: 7px 13px;
+      border: 0;
+      border-radius: 8px;
+      background: #272727;
+      color: #f1f1f1;
+      font-size: 13px;
+    }
+    .chip:hover { background: #3f3f3f; }
+    .chip.active { background: #f1f1f1; color: #0f0f0f; }
+    .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 34px 16px; }
+    #results[hidden] { display: none; }
+    .result {
+      display: block;
+      min-width: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+    }
+    .result:hover .thumbnail { border-radius: 8px; }
+    .thumbnail, .thumb-placeholder {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 12px;
+      background: #222;
+      object-fit: cover;
+      transition: border-radius .15s;
+    }
+    .thumb-placeholder { display: grid; place-items: center; color: var(--accent); font-size: 32px; }
+    .result-copy { display: grid; gap: 4px; padding: 11px 1px 0; }
+    .kind { width: fit-content; color: var(--accent); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+    .result-title {
+      display: -webkit-box;
+      overflow: hidden;
+      min-height: 42px;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      font-size: 14px;
+      font-weight: 650;
+      line-height: 1.45;
+    }
+    .result-meta { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+    .video-card { min-width: 0; }
+    .video-meta-row { display: flex; align-items: flex-start; gap: 11px; padding: 9px 1px 0; }
+    .channel-avatar { display: block; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 50%; background: #2a2a2a; object-fit: cover; }
+    .channel-avatar.fallback { display: grid; place-items: center; color: var(--accent); font-size: 14px; font-weight: 800; }
+    .channel-avatar-slot { width: 38px; height: 38px; flex: 0 0 38px; }
+    .channel-avatar-slot .channel-avatar { width: 100%; height: 100%; }
+    .video-meta-copy { min-width: 0; flex: 1; }
+    .video-meta-copy .result-title { min-height: 0; }
+    .subscribe-small {
+      padding: 5px 9px;
+      border: 1px solid #444;
+      border-radius: 999px;
+      background: transparent;
+      color: #f1f1f1;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .subscribe-small:hover, .subscribe-button:hover { border-color: var(--accent); color: var(--accent); }
+    .channel-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin: 4px 0 24px;
+      padding: 20px;
+      border-radius: 14px;
+      background: #181818;
+    }
+    .channel-header[hidden], #shortsPanel[hidden] { display: none; }
+    .channel-header .channel-avatar-slot { width: 76px; height: 76px; flex-basis: 76px; }
+    .channel-header .channel-avatar-slot .channel-avatar { width: 76px; height: 76px; flex-basis: 76px; }
+    .channel-details { min-width: 0; flex: 1; }
+    .channel-details h2 { font-size: 20px; }
+    .channel-details p { margin-top: 3px; color: var(--muted); font-size: 13px; }
+    .subscribe-button {
+      min-height: 38px;
+      padding: 0 17px;
+      border: 1px solid #f1f1f1;
+      border-radius: 999px;
+      background: #f1f1f1;
+      color: #111;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .subscribe-button.subscribed { border-color: #444; background: #272727; color: #f1f1f1; }
+    .watch-view { width: 100%; margin: 0 auto 38px; }
+    .watch-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, .8fr); gap: 22px; align-items: start; }
+    .watch-main { min-width: 0; }
+    .watch-view[hidden] { display: none; }
+    .player-wrap { overflow: hidden; border-radius: 14px; background: #000; }
+    #fluxPlayerFrame { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; background: #000; }
+    #playingTitle { margin-top: 16px; font-size: 20px; font-weight: 700; }
+    #playingInfo { margin-top: 4px; color: var(--muted); font-size: 13px; }
+    .watch-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
+    .watch-actions button {
+      min-height: 36px;
+      padding: 0 14px;
+      border: 1px solid #383838;
+      border-radius: 999px;
+      background: #272727;
+      font-size: 13px;
+    }
+    .watch-actions button:hover { background: #3a3a3a; }
+    #saveToPlaylist[hidden] { display: none; }
+    .watch-channel { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+    .watch-channel[hidden] { display: none; }
+    .related-panel h2 { margin: 0 0 12px; font-size: 16px; }
+    .related-list { display: grid; gap: 11px; }
+    .related-item {
+      display: grid;
+      grid-template-columns: 150px minmax(0,1fr);
+      gap: 10px;
+      width: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      text-align: left;
+    }
+    .related-item img { width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #222; object-fit: cover; }
+    .related-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 12px; font-weight: 650; line-height: 1.4; }
+    .related-meta { margin-top: 4px; color: var(--muted); font-size: 11px; }
+    .shorts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+    #shortsPanel[hidden] { display: none; }
+    .short-card {
+      overflow: hidden;
+      border: 0;
+      border-radius: 12px;
+      background: #181818;
+      text-align: left;
+    }
+    .short-card img { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; background: #222; }
+    .short-card span { display: block; padding: 10px; font-size: 13px; font-weight: 650; }
+    .playlist-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #playlistDialog {
+      width: min(420px, calc(100% - 32px));
+      padding: 0;
+      border: 1px solid #444;
+      border-radius: 16px;
+      background: #181818;
+      color: #f1f1f1;
+      box-shadow: 0 24px 80px #000b;
+    }
+    #playlistDialog::backdrop { background: #000b; }
+    .playlist-form { display: grid; gap: 14px; padding: 22px; }
+    .playlist-form h2 { font-size: 18px; }
+    .playlist-form label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
+    .playlist-form input, .playlist-form select { min-height: 40px; padding: 0 11px; border-radius: 8px; }
+    .playlist-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .playlist-actions button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #303030; }
+    .playlist-actions button[type=submit] { background: var(--accent); color: #07110a; font-weight: 750; }
+    .empty { grid-column: 1 / -1; padding: 60px 14px; color: var(--muted); text-align: center; }
+    .empty button { margin-top: 12px; }
+    .shorts-mode #fluxPlayerFrame { width: min(100%, 420px); aspect-ratio: 9 / 16; max-height: 78vh; margin: 0 auto; }
+    .shorts-mode .watch-layout { grid-template-columns: minmax(0, 1fr) minmax(240px, .7fr); }
+    .sidebar-collapsed { grid-template-columns: 1fr; }
+    .sidebar-collapsed .sidebar { display: none; }
+    @media (max-width: 760px) {
+      @keyframes flux-dock {
+        from { transform: translate(-50%,-50%) scale(2.4) rotate(-24deg); }
+        to { transform: translate(calc(-50vw + 74px), calc(-50vh + 32px)) scale(1); }
+      }
+      .topbar { gap: 12px; padding: 0 12px; }
+      .brand-group { flex-basis: auto; gap: 6px; }
+      .brand-name { display: none; }
+      .search input { height: 40px; font-size: 14px; }
+      .search button { width: 46px; flex-basis: 46px; }
+      .app-layout { display: block; }
+      .sidebar { display: none; }
+      .app-layout.sidebar-open .sidebar {
+        position: fixed;
+        top: 64px;
+        bottom: 0;
+        left: 0;
+        z-index: 6;
+        display: block;
+        width: 240px;
+        background: #0f0f0f;
+        box-shadow: 12px 0 30px #0008;
+      }
+      .main-content { padding: 18px 16px 36px; }
+      .results { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 26px 12px; }
+      .watch-layout, .shorts-mode .watch-layout { grid-template-columns: 1fr; }
+      .related-item { grid-template-columns: minmax(110px, 36%) minmax(0, 1fr); }
+    }
+    @media (max-width: 480px) {
+      @keyframes flux-dock {
+        from { transform: translate(-50%,-50%) scale(2.4) rotate(-24deg); }
+        to { transform: translate(calc(-50vw + 68px), calc(-50vh + 29px)) scale(1); }
+      }
+      .topbar { height: 58px; }
+      .app-layout { min-height: calc(100vh - 58px); }
+      .brand-mark { width: 29px; height: 29px; font-size: 16px; }
+      .brand-mark .mark-letter { font-size: 9px; }
+      .icon-button { width: 36px; height: 36px; }
+      .search input { padding: 0 12px; }
+      .search button { width: 40px; flex-basis: 40px; }
+      .main-content { padding: 15px 12px 30px; }
+      .results { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 10px; }
+      .result-title { font-size: 13px; }
+      .thumbnail, .thumb-placeholder { border-radius: 9px; }
+      .channel-header { gap: 10px; padding: 14px; }
+      .channel-header .channel-avatar-slot, .channel-header .channel-avatar-slot .channel-avatar { width: 54px; height: 54px; flex-basis: 54px; }
+      .channel-details h2 { font-size: 16px; }
+      .subscribe-button { min-height: 34px; padding: 0 12px; font-size: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
+      .comet-field { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="comet-field" aria-hidden="true">
+    <span class="comet comet-one"></span>
+    <span class="comet comet-two"></span>
+    <span class="comet comet-three"></span>
+  </div>
+  <div class="flux-intro" id="fluxIntro" aria-hidden="true">
+    <span class="intro-mark">
+      <svg class="mark-star" viewBox="0 0 48 48" aria-hidden="true"><path d="M23 3Q24 1 25 3C28 14 35 20 45 23Q47 24 45 25C35 28 28 34 25 45Q24 47 23 45C20 34 13 28 3 25Q1 24 3 23C13 20 20 14 23 3Z"/></svg>
+      <span class="mark-letter">F</span>
+    </span>
+    <span class="intro-label">FLUX</span>
+  </div>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <button type="button" class="icon-button" id="menuButton" aria-label="Toggle navigation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <a class="brand" href="su://flux" aria-label="Flux home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg class="mark-star" viewBox="0 0 48 48"><path d="M23 3Q24 1 25 3C28 14 35 20 45 23Q47 24 45 25C35 28 28 34 25 45Q24 47 23 45C20 34 13 28 3 25Q1 24 3 23C13 20 20 14 23 3Z"/></svg>
+            <span class="mark-letter">F</span>
+          </span>
+          <span class="brand-name">Flux</span>
+        </a>
+      </div>
+      <form class="search" id="searchForm">
+        <input id="query" type="search" placeholder="Search videos, channels, and playlists" autocomplete="off" aria-label="Search videos, channels, and playlists">
+        <button type="submit" aria-label="Search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/></svg>
+        </button>
+      </form>
+    </header>
+
+    <div class="app-layout" id="appLayout">
+      <aside class="sidebar" aria-label="Flux navigation">
+        <nav class="sidebar-nav">
+          <button type="button" class="sidebar-link active" id="homeButton">
+            <span class="sidebar-icon" aria-hidden="true">⌂</span><span>Home</span>
+          </button>
+          <button type="button" class="sidebar-link" id="exploreButton">
+            <span class="sidebar-icon" aria-hidden="true">⌕</span><span>Explore</span>
+          </button>
+          <button type="button" class="sidebar-link" id="shortsButton">
+            <span class="sidebar-icon" aria-hidden="true">▰</span><span>Shorts</span>
+          </button>
+          <button type="button" class="sidebar-link" id="subscriptionsButton">
+            <span class="sidebar-icon" aria-hidden="true">◉</span><span>Subscriptions</span>
+          </button>
+        </nav>
+        <div class="sidebar-divider"></div>
+        <p class="sidebar-subheading">Channels</p>
+        <div class="sidebar-list" id="subscriptionLinks"></div>
+        <div class="sidebar-divider"></div>
+        <p class="sidebar-subheading">Your playlists</p>
+        <div class="sidebar-list" id="playlistLinks"></div>
+        <button type="button" class="sidebar-link" id="newPlaylistButton">
+          <span class="sidebar-icon" aria-hidden="true">＋</span><span>Create playlist</span>
+        </button>
+        <div class="sidebar-divider"></div>
+        <details>
+          <summary>About Piped servers</summary>
+          <p class="instance-info">Flux uses public Piped instances for search and metadata, then plays videos with YouTube's official embed. Requests go to instances in sequence until one answers, so failed instances may also receive your query. Instances are independently operated and may be unavailable or rate-limited. Flux does not use Piped stream URLs.</p>
+          <p id="instanceStatus" role="status" aria-live="polite">Discovering Piped API instances…</p>
+        </details>
+      </aside>
+
+      <main class="main-content">
+        <section class="channel-header" id="channelHeader" hidden>
+          <div class="channel-avatar-slot" id="channelAvatar" aria-hidden="true"></div>
+          <div class="channel-details">
+            <h2 id="channelName"></h2>
+            <p id="channelStats"></p>
+          </div>
+          <button type="button" class="subscribe-button" id="channelSubscribe">Subscribe</button>
+        </section>
+
+        <section class="watch-view" id="watchView" aria-label="Flux player" hidden>
+          <div class="watch-layout">
+            <div class="watch-main">
+              <div class="player-wrap">
+                <iframe id="fluxPlayerFrame" title="Official YouTube player" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="origin" allowfullscreen></iframe>
+              </div>
+              <p id="playingTitle">Choose a video or playlist</p>
+              <p id="playingInfo">Playback uses the official YouTube embed player. Availability depends on the video owner and network.</p>
+              <div class="watch-channel" id="watchChannel" hidden>
+                <div class="channel-avatar-slot" id="watchChannelAvatar" aria-hidden="true"></div>
+                <div class="channel-details">
+                  <h2 id="watchChannelName"></h2>
+                  <p id="watchChannelStats"></p>
+                </div>
+                <button type="button" class="subscribe-button" id="watchSubscribe">Subscribe</button>
+              </div>
+              <div class="watch-actions">
+                <button type="button" id="saveToPlaylist" hidden>Save to playlist</button>
+              </div>
+            </div>
+            <aside class="related-panel" aria-label="Recommended videos">
+              <h2>Up next</h2>
+              <div class="related-list" id="watchRelated"></div>
+            </aside>
+          </div>
+        </section>
+
+        <div class="content-heading">
+          <h1 id="resultsHeading">Popular English music</h1>
+          <p id="status" role="status" aria-live="polite">Finding popular English-language songs…</p>
+        </div>
+        <nav class="category-strip" id="categoryStrip" aria-label="Video categories">
+          <button type="button" class="chip active" data-query="">Popular</button>
+          <button type="button" class="chip" data-query="popular English songs">Music</button>
+          <button type="button" class="chip" data-query="gaming">Gaming</button>
+          <button type="button" class="chip" data-query="podcasts">Podcasts</button>
+          <button type="button" class="chip" data-query="live">Live</button>
+        </nav>
+        <section id="shortsPanel" hidden aria-label="Short videos">
+          <div class="shorts-list" id="shortsList"></div>
+        </section>
+        <div class="results" id="results"></div>
+        <dialog id="playlistDialog">
+          <form class="playlist-form" id="playlistForm">
+            <h2>Save to playlist</h2>
+            <label for="playlistSelect">Choose a playlist
+              <select id="playlistSelect"></select>
+            </label>
+            <label for="newPlaylistName">Or create a new one
+              <input id="newPlaylistName" type="text" maxlength="60" placeholder="Playlist name">
+            </label>
+            <div class="playlist-actions">
+              <button type="button" id="cancelPlaylist">Cancel</button>
+              <button type="submit">Save video</button>
+            </div>
+          </form>
+        </dialog>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const intro = document.getElementById('fluxIntro');
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        intro.remove();
+      } else {
+        document.body.classList.add('intro-pending');
+        window.setTimeout(() => {
+          document.body.classList.remove('intro-pending');
+          intro.remove();
+        }, 860);
+      }
+      const PIPED_INSTANCE_LIST = 'https://raw.githubusercontent.com/TeamPiped/documentation/main/content/docs/public-instances/index.md';
+      const PIPED_INSTANCES_KEY = 'superuser-flux-piped-instances-v1';
+      const PIPED_ACTIVE_KEY = 'superuser-flux-piped-active-v1';
+      const FLUX_INSTANCE_KEY = new URL(location.href).searchParams.get('su_session') || 'default';
+      const SUBSCRIPTIONS_KEY = `superuser-flux-subscriptions-v1:${FLUX_INSTANCE_KEY}`;
+      const PLAYLISTS_KEY = `superuser-flux-playlists-v1:${FLUX_INSTANCE_KEY}`;
+      const DEFAULT_PIPED_APIS = [
+        'https://pipedapi.kavin.rocks',
+        'https://pipedapi.leptons.xyz',
+        'https://pipedapi.nosebs.ru',
+        'https://pipedapi-libre.kavin.rocks',
+        'https://piped-api.privacy.com.de',
+        'https://pipedapi.adminforge.de',
+        'https://api.piped.yt',
+        'https://pipedapi.drgns.space',
+        'https://pipedapi.owo.si',
+        'https://pipedapi.ducks.party',
+        'https://piped-api.codespace.cz',
+        'https://pipedapi.reallyaweso.me',
+        'https://api.piped.private.coffee',
+        'https://pipedapi.darkness.services',
+        'https://pipedapi.orangenet.cc'
+      ];
+      const form = document.getElementById('searchForm');
+      const queryInput = document.getElementById('query');
+      const results = document.getElementById('results');
+      const status = document.getElementById('status');
+      const resultsHeading = document.getElementById('resultsHeading');
+      const watchView = document.getElementById('watchView');
+      const playerFrame = document.getElementById('fluxPlayerFrame');
+      const playingTitle = document.getElementById('playingTitle');
+      const playingInfo = document.getElementById('playingInfo');
+      const instanceStatus = document.getElementById('instanceStatus');
+      const appLayout = document.getElementById('appLayout');
+      const channelHeader = document.getElementById('channelHeader');
+      const channelAvatar = document.getElementById('channelAvatar');
+      const channelName = document.getElementById('channelName');
+      const channelStats = document.getElementById('channelStats');
+      const channelSubscribe = document.getElementById('channelSubscribe');
+      const watchChannel = document.getElementById('watchChannel');
+      const shortsPanel = document.getElementById('shortsPanel');
+      const shortsList = document.getElementById('shortsList');
+      const watchRelated = document.getElementById('watchRelated');
+      const playlistDialog = document.getElementById('playlistDialog');
+      const playlistForm = document.getElementById('playlistForm');
+      const playlistSelect = document.getElementById('playlistSelect');
+      const newPlaylistName = document.getElementById('newPlaylistName');
+      let subscriptions = readSubscriptions();
+      let playlists = readPlaylists();
+      let pipedApis = readCachedInstances();
+      let activeApi = localStorage.getItem(PIPED_ACTIVE_KEY) || '';
+      let feedItems = [];
+      let shortItems = [];
+      let currentItem = null;
+      let currentChannel = null;
+      let feedLoadSequence = 0;
+      let proxyRequestCounter = 0;
+      const pendingProxyRequests = new Map();
+
+      function fetchThroughSuperUser(input, options = {}) {
+        const url = new URL(input, location.href);
+        const { responseType = 'text', ...fetchOptions } = options;
+        if (window.parent === window) return fetch(url.href, fetchOptions);
+        return new Promise((resolve, reject) => {
+          const requestId = `${Date.now()}-${++proxyRequestCounter}`;
+          const signal = fetchOptions.signal;
+          const cleanup = () => {
+            pendingProxyRequests.delete(requestId);
+            signal?.removeEventListener('abort', onAbort);
+          };
+          const onAbort = () => {
+            cleanup();
+            window.parent.postMessage({
+              type: 'superuser:flux-proxy-abort',
+              requestId
+            }, location.origin);
+            reject(new DOMException('The operation was aborted.', 'AbortError'));
+          };
+          if (signal?.aborted) {
+            onAbort();
+            return;
+          }
+          pendingProxyRequests.set(requestId, { resolve, reject, cleanup });
+          signal?.addEventListener('abort', onAbort, { once: true });
+          window.parent.postMessage({
+            type: 'superuser:flux-proxy-fetch',
+            requestId,
+            url: url.href,
+            responseType
+          }, location.origin);
+        });
+      }
+
+      function isAllowedYoutubeImageUrl(url) {
+        if (!['i.ytimg.com', 'yt3.ggpht.com'].includes(url.hostname) ||
+            url.pathname.length > 4096) return false;
+        if (url.hostname === 'i.ytimg.com') {
+          return /^\/vi(?:_webp)?\/[A-Za-z0-9_-]{11}\/[A-Za-z0-9_.-]+$/.test(url.pathname);
+        }
+        return /^\/(?:(?:ytc|a)\/)?[A-Za-z0-9_-]{8,2048}=s\d{2,3}(?:-[A-Za-z0-9_-]+)*$/.test(url.pathname);
+      }
+
+      function normalizePipedImageUrl(value, imageType = 'thumbnail') {
+        try {
+          const url = new URL(value);
+          if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash) return '';
+          if (isAllowedYoutubeImageUrl(url)) return [url.href];
+
+          const usesPipedProxyHost = /^piped-proxy\.[a-z0-9.-]+$/.test(url.hostname);
+          const usesKavinProxyHost = /^pipedproxy-[a-z0-9-]+\.kavin\.rocks$/.test(url.hostname);
+          if (!usesPipedProxyHost && !usesKavinProxyHost) return [];
+
+          const upstreamHost = usesPipedProxyHost
+            ? url.searchParams.get('host')
+            : imageType === 'avatar' ? 'yt3.ggpht.com' : 'i.ytimg.com';
+          if (!['i.ytimg.com', 'yt3.ggpht.com'].includes(upstreamHost)) return [];
+          const upstreamUrl = new URL(url.href);
+          upstreamUrl.hostname = upstreamHost;
+          if (usesPipedProxyHost) upstreamUrl.searchParams.delete('host');
+          if (!isAllowedYoutubeImageUrl(upstreamUrl)) return [];
+          return [url.href, upstreamUrl.href];
+        } catch {
+          return [];
+        }
+      }
+
+      async function loadPipedImage(image) {
+        const urls = JSON.parse(image.dataset.pipedImageUrls || '[]');
+        if (!urls.length || image.dataset.pipedImageLoading) return;
+        image.dataset.pipedImageLoading = 'true';
+        for (const url of urls) {
+          try {
+            const response = await fetchThroughSuperUser(url, { responseType: 'image' });
+            if (!response.ok) throw new Error(`Image request returned HTTP ${response.status}`);
+            const blob = await response.blob();
+            if (!blob.type.startsWith('image/')) throw new Error('Image response was not an image.');
+            const objectUrl = URL.createObjectURL(blob);
+            image.src = objectUrl;
+            const releaseUrl = () => URL.revokeObjectURL(objectUrl);
+            image.addEventListener('load', releaseUrl, { once: true });
+            image.addEventListener('error', releaseUrl, { once: true });
+            return;
+          } catch {
+            continue;
+          }
+        }
+        image.dispatchEvent(new Event('error'));
+      }
+
+      const pipedImageObserver = 'IntersectionObserver' in window
+        ? new IntersectionObserver(entries => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            pipedImageObserver.unobserve(entry.target);
+            void loadPipedImage(entry.target);
+          }
+        }, { rootMargin: '240px' })
+        : null;
+
+      function setPipedImage(image, value, imageType = 'thumbnail') {
+        const urls = normalizePipedImageUrl(value, imageType);
+        if (!urls.length) {
+          queueMicrotask(() => image.dispatchEvent(new Event('error')));
+          return;
+        }
+        image.dataset.pipedImageUrls = JSON.stringify(urls);
+        if (pipedImageObserver) pipedImageObserver.observe(image);
+        else void loadPipedImage(image);
+      }
+
+      function setStatus(message) {
+        status.textContent = message;
+      }
+
+      function normalizeApiBase(value) {
+        try {
+          const url = new URL(value);
+          if (url.protocol !== 'https:' || url.username || url.password || url.port ||
+              url.pathname !== '/' || url.search || url.hash || !/piped/i.test(url.hostname)) return '';
+          return url.origin;
+        } catch {
+          return '';
+        }
+      }
+
+      function readCachedInstances() {
+        try {
+          const cached = JSON.parse(localStorage.getItem(PIPED_INSTANCES_KEY) || '[]');
+          const valid = Array.isArray(cached) ? cached.map(normalizeApiBase).filter(Boolean) : [];
+          return [...new Set([...valid, ...DEFAULT_PIPED_APIS.map(normalizeApiBase).filter(Boolean)])];
+        } catch (error) {
+          console.warn('[Flux] Could not read cached Piped instances:', error);
+          return DEFAULT_PIPED_APIS.slice();
+        }
+      }
+
+      function readSubscriptions() {
+        try {
+          const value = JSON.parse(localStorage.getItem(SUBSCRIPTIONS_KEY) || '[]');
+          return Array.isArray(value)
+            ? value.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string')
+              .slice(0, 100)
+            : [];
+        } catch (error) {
+          console.warn('[Flux] Could not read saved subscriptions:', error);
+          return [];
+        }
+      }
+
+      function readPlaylists() {
+        try {
+          const value = JSON.parse(localStorage.getItem(PLAYLISTS_KEY) || '[]');
+          return Array.isArray(value)
+            ? value.filter(item => item && typeof item.id === 'string' &&
+              typeof item.name === 'string' && Array.isArray(item.videos))
+              .slice(0, 50)
+            : [];
+        } catch (error) {
+          console.warn('[Flux] Could not read saved playlists:', error);
+          return [];
+        }
+      }
+
+      async function discoverPipedInstances() {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 5000);
+        try {
+          const response = await fetchThroughSuperUser(PIPED_INSTANCE_LIST, { signal: controller.signal });
+          if (!response.ok) throw new Error(`Piped instance list returned HTTP ${response.status}`);
+          const markdown = await response.text();
+          const discovered = [...markdown.matchAll(/^\s*\|?\s*[^|\r\n]+\|\s*(https:\/\/[^|\s]+)\s*\|/gm)]
+            .map(match => normalizeApiBase(match[1]));
+          const instances = [...new Set(discovered.filter(Boolean))];
+          if (!instances.length) throw new Error('Piped instance list contained no usable API URLs');
+          pipedApis = [...new Set([...instances, ...pipedApis])];
+          localStorage.setItem(PIPED_INSTANCES_KEY, JSON.stringify(instances));
+          instanceStatus.textContent = `${instances.length} public Piped API instances discovered.`;
+        } catch (error) {
+          instanceStatus.textContent = `Using cached Piped servers; discovery failed: ${error.message}`;
+        } finally {
+          window.clearTimeout(timeout);
+        }
+      }
+
+      async function requestPiped(path) {
+        const candidates = [...new Set([normalizeApiBase(activeApi), ...pipedApis].filter(Boolean))].slice(0, 15);
+        const failures = [];
+        for (const base of candidates) {
+          const controller = new AbortController();
+          const timeout = window.setTimeout(() => controller.abort(), 3500);
+          try {
+            const response = await fetchThroughSuperUser(new URL(path, `${base}/`), {
+              signal: controller.signal
+            });
+            if (!response.ok) {
+              const detail = (await response.text()).slice(0, 240).trim();
+              throw new Error(
+                `${new URL(base).hostname} returned HTTP ${response.status}${detail ? `: ${detail}` : ''}`
+              );
+            }
+            const data = await response.json();
+            activeApi = base;
+            localStorage.setItem(PIPED_ACTIVE_KEY, base);
+            instanceStatus.textContent = `Using ${new URL(base).hostname}.`;
+            return { data, base };
+          } catch (error) {
+            failures.push(error.message || String(error));
+          } finally {
+            window.clearTimeout(timeout);
+          }
+        }
+        throw new Error(`Piped search failed across ${candidates.length} instances: ${failures.join('; ')}`);
+      }
+
+      function normalizedItem(item, base) {
+        const type = String(item?.type || '').toLowerCase();
+        let kind = type === 'stream' || type === 'video' ? 'Video'
+          : type === 'channel' ? 'Channel'
+            : type === 'playlist' ? 'Playlist' : '';
+        if (!kind) return null;
+
+        let itemUrl;
+        try {
+          itemUrl = new URL(item.url || '', `${base}/`);
+        } catch {
+          itemUrl = new URL(base);
+        }
+        let id = item.id || item.videoId || '';
+        if (kind === 'Video') {
+          id ||= itemUrl.searchParams.get('v') ||
+            itemUrl.pathname.match(/\/(?:shorts|embed)\/([A-Za-z0-9_-]{11})/i)?.[1] || '';
+        }
+        if (kind === 'Playlist') id ||= itemUrl.searchParams.get('list') || '';
+        if (kind === 'Channel') id ||= itemUrl.pathname.split('/').filter(Boolean).at(-1) || '';
+        if (!id) return null;
+        const uploaderUrl = item.uploaderUrl || item.channelUrl || item.channel?.url || '';
+        let channelId = item.uploaderId || item.channelId || item.channel?.id || '';
+        if (!channelId && uploaderUrl) {
+          try {
+            channelId = new URL(uploaderUrl, `${base}/`).pathname.split('/').filter(Boolean).at(-1) || '';
+          } catch (error) {
+            console.warn('[Flux] Ignoring malformed Piped channel URL:', error);
+          }
+        }
+        if (kind === 'Channel') channelId ||= id;
+        const title = item.title || item.name || 'Untitled';
+
+        return {
+          kind,
+          id,
+          title,
+          thumbnail: item.thumbnail || item.thumbnailUrl || item.avatarUrl || '',
+          avatar: item.uploaderAvatar || item.channelAvatar ||
+            (kind === 'Channel' ? item.avatarUrl || item.thumbnail : ''),
+          channelId,
+          channelName: item.uploaderName || item.uploader || item.channel?.name ||
+            (kind === 'Channel' ? title : ''),
+          channelAvatar: item.uploaderAvatar || item.channelAvatar ||
+            (kind === 'Channel' ? item.avatarUrl || item.thumbnail : ''),
+          channelStats: item.subscribers || item.subscriberCount || '',
+          meta: item.uploaderName || item.uploader || item.subscribers || item.uploadedDate || '',
+          isShort: Boolean(item.isShort || item.isShorts ||
+            /\/shorts\//i.test(itemUrl.pathname) || /#shorts\b|\bshorts video\b/i.test(title)),
+          original: item
+        };
+      }
+
+      function appendResult(item) {
+        const card = document.createElement('article');
+        card.className = 'video-card';
+
+        const open = document.createElement('button');
+        open.className = 'result';
+        open.type = 'button';
+        open.setAttribute('aria-label', `${item.kind}: ${item.title}`);
+        const thumbnail = document.createElement(item.thumbnail ? 'img' : 'span');
+        thumbnail.className = item.thumbnail ? 'thumbnail' : 'thumb-placeholder';
+        if (item.thumbnail) {
+          thumbnail.alt = '';
+          thumbnail.loading = 'lazy';
+          thumbnail.addEventListener('error', () => {
+            const fallback = document.createElement('span');
+            fallback.className = 'thumb-placeholder';
+            fallback.textContent = (item.title || '?').trim().slice(0, 1).toUpperCase();
+            thumbnail.replaceWith(fallback);
+          }, { once: true });
+          setPipedImage(thumbnail, item.thumbnail, item.kind === 'Channel' ? 'avatar' : 'thumbnail');
+        } else {
+          thumbnail.textContent = item.kind === 'Channel' ? '◉' : '▸';
+        }
+        open.append(thumbnail);
+
+        const copy = document.createElement('span');
+        copy.className = 'result-copy';
+        if (item.isShort) {
+          const badge = document.createElement('span');
+          badge.className = 'kind';
+          badge.textContent = 'Short';
+          copy.append(badge);
+        }
+        const title = document.createElement('span');
+        title.className = 'result-title';
+        title.textContent = item.title;
+        copy.append(title);
+        open.append(copy);
+        open.addEventListener('click', () => selectItem(item));
+        card.append(open);
+
+        if (item.channelName || item.kind === 'Channel') {
+          const metaRow = document.createElement('div');
+          metaRow.className = 'video-meta-row';
+          metaRow.append(createAvatar(item.channelAvatar || item.avatar, item.channelName || item.title));
+          const metaCopy = document.createElement('div');
+          metaCopy.className = 'video-meta-copy';
+          const name = document.createElement('span');
+          name.className = 'result-meta';
+          name.textContent = item.channelName || item.title;
+          metaCopy.append(name);
+          metaRow.append(metaCopy);
+          if (item.channelId) {
+            metaRow.append(createSubscribeButton({
+              id: item.channelId,
+              name: item.channelName || item.title,
+              avatar: item.channelAvatar || item.avatar
+            }, true));
+          }
+          card.append(metaRow);
+        }
+        results.append(card);
+      }
+
+      function createAvatar(url, name) {
+        if (url) {
+          const image = document.createElement('img');
+          image.className = 'channel-avatar';
+          image.alt = '';
+          image.loading = 'lazy';
+          image.addEventListener('error', () => {
+            const fallback = createAvatar('', name);
+            image.replaceWith(fallback);
+          }, { once: true });
+          setPipedImage(image, url, 'avatar');
+          return image;
+        }
+        const fallback = document.createElement('span');
+        fallback.className = 'channel-avatar fallback';
+        fallback.textContent = (name || '?').trim().slice(0, 1).toUpperCase();
+        fallback.setAttribute('aria-hidden', 'true');
+        return fallback;
+      }
+
+      function createSubscribeButton(channel, small = false) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = small ? 'subscribe-small' : 'subscribe-button';
+        button.dataset.channelId = channel.id;
+        button.dataset.channelName = channel.name || '';
+        button.dataset.channelAvatar = channel.avatar || '';
+        button.addEventListener('click', () => toggleSubscription(channel));
+        updateSubscribeButton(button, channel);
+        return button;
+      }
+
+      function updateSubscribeButton(button, channel) {
+        const subscribed = subscriptions.some(item => item.id === channel.id);
+        button.textContent = subscribed ? 'Subscribed' : 'Subscribe';
+        button.classList.toggle('subscribed', subscribed);
+        button.setAttribute('aria-pressed', String(subscribed));
+      }
+
+      function toggleSubscription(channel) {
+        if (!channel?.id || !channel.name) {
+          setStatus('This channel cannot be subscribed to because its ID is unavailable.');
+          return;
+        }
+        const previous = subscriptions.map(item => ({ ...item }));
+        const existing = subscriptions.findIndex(item => item.id === channel.id);
+        if (existing >= 0) subscriptions.splice(existing, 1);
+        else subscriptions.unshift({
+          id: channel.id,
+          name: channel.name,
+          avatar: channel.avatar || ''
+        });
+        subscriptions = subscriptions.slice(0, 100);
+        try {
+          localStorage.setItem(SUBSCRIPTIONS_KEY, JSON.stringify(subscriptions));
+        } catch (error) {
+          subscriptions = previous;
+          setStatus(`Could not save subscription: ${error.message}`);
+          return;
+        }
+        document.querySelectorAll('button[data-channel-id]').forEach(button => {
+          updateSubscribeButton(button, {
+            id: button.dataset.channelId,
+            name: button.dataset.channelName,
+            avatar: button.dataset.channelAvatar
+          });
+        });
+        if (currentChannel) updateSubscribeButton(channelSubscribe, currentChannel);
+        if (currentItem?.channelId) {
+          updateSubscribeButton(document.getElementById('watchSubscribe'), {
+            id: currentItem.channelId,
+            name: currentItem.channelName,
+            avatar: currentItem.channelAvatar
+          });
+        }
+        renderSubscriptionLinks();
+        setStatus(existing >= 0 ? `Unsubscribed from ${channel.name}.` : `Subscribed to ${channel.name}.`);
+      }
+
+      function updateAvatar(slot, url, name) {
+        slot.replaceChildren(createAvatar(url, name));
+      }
+
+      function renderSubscriptionLinks() {
+        const list = document.getElementById('subscriptionLinks');
+        list.replaceChildren();
+        for (const channel of subscriptions.slice(0, 8)) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'sidebar-link playlist-link';
+          button.append(createAvatar(channel.avatar, channel.name));
+          const label = document.createElement('span');
+          label.textContent = channel.name;
+          button.append(label);
+          button.addEventListener('click', () => openChannel({
+            kind: 'Channel',
+            id: channel.id,
+            channelId: channel.id,
+            channelName: channel.name,
+            channelAvatar: channel.avatar,
+            title: channel.name,
+            original: { url: `/channel/${encodeURIComponent(channel.id)}` }
+          }));
+          list.append(button);
+        }
+      }
+
+      function renderPlaylistLinks() {
+        const list = document.getElementById('playlistLinks');
+        list.replaceChildren();
+        for (const playlist of playlists) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'sidebar-link playlist-link';
+          button.textContent = `▤ ${playlist.name}`;
+          button.addEventListener('click', () => openPlaylist(playlist));
+          list.append(button);
+        }
+      }
+
+      function renderChannelHeader(channel, details = {}) {
+        currentChannel = {
+          id: channel.id,
+          name: details.name || channel.channelName || channel.title,
+          avatar: details.avatarUrl || channel.channelAvatar || channel.avatar || '',
+          stats: details.subscriberCount || channel.channelStats || ''
+        };
+        channelHeader.hidden = false;
+        updateAvatar(channelAvatar, currentChannel.avatar, currentChannel.name);
+        channelName.textContent = currentChannel.name;
+        channelStats.textContent = currentChannel.stats;
+        channelSubscribe.dataset.channelId = currentChannel.id;
+        channelSubscribe.dataset.channelName = currentChannel.name;
+        channelSubscribe.dataset.channelAvatar = currentChannel.avatar;
+        updateSubscribeButton(channelSubscribe, currentChannel);
+      }
+
+      function updateWatchChannel(item) {
+        const channel = {
+          id: item.channelId,
+          name: item.channelName || '',
+          avatar: item.channelAvatar || '',
+          stats: item.channelStats || ''
+        };
+        if (!channel.id || !channel.name) {
+          watchChannel.hidden = true;
+          return;
+        }
+        watchChannel.hidden = false;
+        updateAvatar(document.getElementById('watchChannelAvatar'), channel.avatar, channel.name);
+        document.getElementById('watchChannelName').textContent = channel.name;
+        document.getElementById('watchChannelStats').textContent = channel.stats;
+        const button = document.getElementById('watchSubscribe');
+        button.dataset.channelId = channel.id;
+        button.dataset.channelName = channel.name;
+        button.dataset.channelAvatar = channel.avatar;
+        updateSubscribeButton(button, channel);
+      }
+
+      function openPlaylist(playlist) {
+        channelHeader.hidden = true;
+        shortsPanel.hidden = true;
+        results.hidden = false;
+        results.replaceChildren();
+        resultsHeading.textContent = playlist.name;
+        feedItems = uniqueVideos(playlist.videos.map(video => ({
+          ...video,
+          kind: 'Video',
+          isShort: Boolean(video.isShort)
+        })));
+        shortItems = feedItems.filter(item => item.isShort);
+        for (const item of feedItems) appendResult(item);
+        renderWatchRelated();
+        setStatus(`${feedItems.length} saved video${feedItems.length === 1 ? '' : 's'}.`);
+        if (!feedItems.length) {
+          const empty = document.createElement('p');
+          empty.className = 'empty';
+          empty.textContent = 'Save videos to this playlist to see them here.';
+          results.append(empty);
+        }
+      }
+
+      function showPlaylistDialog() {
+        const hasVideo = currentItem?.kind === 'Video';
+        playlistSelect.replaceChildren();
+        for (const playlist of playlists) {
+          const option = document.createElement('option');
+          option.value = playlist.id;
+          option.textContent = playlist.name;
+          playlistSelect.append(option);
+        }
+        newPlaylistName.value = '';
+        playlistDialog.querySelector('h2').textContent = hasVideo ? 'Save to playlist' : 'Create playlist';
+        playlistForm.querySelector('button[type="submit"]').textContent = hasVideo
+          ? 'Save video'
+          : 'Create playlist';
+        playlistDialog.showModal();
+      }
+
+      function createPlaylistId() {
+        return typeof globalThis.crypto?.randomUUID === 'function'
+          ? globalThis.crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
+
+      function saveCurrentVideo(event) {
+        event.preventDefault();
+        const canSaveVideo = currentItem?.kind === 'Video';
+        const name = newPlaylistName.value.trim();
+        const previous = JSON.stringify(playlists);
+        if (!canSaveVideo && !name) {
+          setStatus('Enter a name to create a playlist.');
+          return;
+        }
+        if (!canSaveVideo && playlists.some(item => item.name.toLowerCase() === name.toLowerCase())) {
+          setStatus(`A playlist named ${name} already exists.`);
+          return;
+        }
+        let playlist = name
+          ? playlists.find(item => item.name.toLowerCase() === name.toLowerCase())
+          : playlists.find(item => item.id === playlistSelect.value);
+        if (!playlist && name) {
+          if (playlists.length >= 50) {
+            setStatus('You have reached the 50-playlist limit.');
+            return;
+          }
+          playlist = {
+            id: createPlaylistId(),
+            name,
+            videos: []
+          };
+          playlists.unshift(playlist);
+        }
+        if (!playlist) {
+          setStatus('Choose a playlist or enter a name for a new one.');
+          return;
+        }
+        if (!canSaveVideo) {
+          try {
+            localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(playlists));
+          } catch (error) {
+            playlists = JSON.parse(previous);
+            renderPlaylistLinks();
+            setStatus(`Could not create playlist: ${error.message}`);
+            return;
+          }
+          renderPlaylistLinks();
+          playlistDialog.close();
+          setStatus(`Created ${playlist.name}.`);
+          return;
+        }
+        if (playlist.videos.some(video => video.id === currentItem.id)) {
+          setStatus(`“${currentItem.title}” is already in ${playlist.name}.`);
+          playlistDialog.close();
+          return;
+        }
+        if (playlist.videos.length >= 200) {
+          setStatus(`${playlist.name} has reached the 200-video limit.`);
+          return;
+        }
+        playlist.videos.push({
+          id: currentItem.id,
+          title: currentItem.title,
+          thumbnail: currentItem.thumbnail || '',
+          channelId: currentItem.channelId || '',
+          channelName: currentItem.channelName || '',
+          channelAvatar: currentItem.channelAvatar || '',
+          isShort: Boolean(currentItem.isShort)
+        });
+        try {
+          localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(playlists));
+        } catch (error) {
+          playlists = JSON.parse(previous);
+          renderPlaylistLinks();
+          setStatus(`Could not save playlist: ${error.message}`);
+          return;
+        }
+        renderPlaylistLinks();
+        playlistDialog.close();
+        setStatus(`Saved to ${playlist.name}.`);
+      }
+
+      function renderWatchRelated() {
+        watchRelated.replaceChildren();
+        const source = currentItem?.isShort
+          ? uniqueVideos([...shortItems, ...feedItems])
+          : feedItems;
+        const candidates = source.filter(item =>
+          item.kind === 'Video' && item.id !== currentItem?.id).slice(0, 8);
+        for (const item of candidates) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'related-item';
+          const image = document.createElement(item.thumbnail ? 'img' : 'span');
+          if (item.thumbnail) {
+            image.alt = '';
+            image.loading = 'lazy';
+            image.addEventListener('error', () => {
+              const fallback = document.createElement('span');
+              fallback.className = 'thumb-placeholder';
+              fallback.textContent = (item.title || '?').trim().slice(0, 1).toUpperCase();
+              image.replaceWith(fallback);
+            }, { once: true });
+            setPipedImage(image, item.thumbnail);
+          } else {
+            image.className = 'thumb-placeholder';
+            image.textContent = '▶';
+          }
+          const copy = document.createElement('span');
+          const title = document.createElement('span');
+          title.className = 'related-title';
+          title.textContent = item.title;
+          const meta = document.createElement('span');
+          meta.className = 'related-meta';
+          meta.textContent = item.channelName || item.meta || '';
+          copy.append(title, meta);
+          button.append(image, copy);
+          button.addEventListener('click', () => selectItem(item));
+          watchRelated.append(button);
+        }
+        if (!candidates.length) {
+          const empty = document.createElement('p');
+          empty.className = 'instance-info';
+          empty.textContent = 'Popular and subscribed-channel videos will appear here.';
+          watchRelated.append(empty);
+        }
+      }
+
+      function uniqueVideos(items) {
+        const seen = new Set();
+        return items.filter(item => {
+          if (item.kind !== 'Video' || seen.has(item.id)) return false;
+          seen.add(item.id);
+          return true;
+        });
+      }
+
+      async function loadSubscribedVideos() {
+        const failed = [];
+        const groups = await Promise.all(subscriptions.slice(0, 6).map(async channel => {
+          try {
+            const { data, base } = await requestPiped(`/channel/${encodeURIComponent(channel.id)}`);
+            if (!Array.isArray(data.relatedStreams)) {
+              throw new Error(`Piped returned no related videos for ${channel.name}`);
+            }
+            return data.relatedStreams.slice(0, 4)
+              .map(stream => normalizedItem({
+                ...stream,
+                type: 'stream',
+                uploaderName: stream.uploaderName || data.name || channel.name,
+                uploaderUrl: stream.uploaderUrl || `/channel/${encodeURIComponent(channel.id)}`,
+                uploaderAvatar: stream.uploaderAvatar || data.avatarUrl || channel.avatar,
+                channelId: channel.id
+              }, base))
+              .filter(item => item?.kind === 'Video');
+          } catch (error) {
+            failed.push(`${channel.name}: ${error.message}`);
+            return [];
+          }
+        }));
+        if (failed.length) {
+          console.warn('[Flux] Some subscribed channels could not be refreshed:', failed);
+        }
+        return { items: uniqueVideos(groups.flat()), failed };
+      }
+
+      function embedUrl(videoId, playlistId = '') {
+        const params = new URLSearchParams({
+          enablejsapi: '1',
+          origin: location.origin,
+          rel: '0'
+        });
+        if (videoId) {
+          if (playlistId) params.set('list', playlistId);
+          return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params}`;
+        }
+        params.set('list', playlistId);
+        return `https://www.youtube-nocookie.com/embed/videoseries?${params}`;
+      }
+
+      function stopCurrentVideo() {
+        currentItem = null;
+        currentChannel = null;
+        watchView.hidden = true;
+        watchView.classList.remove('shorts-mode');
+        watchChannel.hidden = true;
+        channelHeader.hidden = true;
+        document.getElementById('saveToPlaylist').hidden = true;
+        playerFrame.src = 'about:blank';
+      }
+
+      function setBrowseNavigation(activeId) {
+        for (const id of ['homeButton', 'exploreButton', 'shortsButton', 'subscriptionsButton']) {
+          document.getElementById(id).classList.toggle('active', id === activeId);
+        }
+      }
+
+      async function search() {
+        const query = queryInput.value.trim();
+        stopCurrentVideo();
+        window.scrollTo(0, 0);
+        if (!query) {
+          setBrowseNavigation('homeButton');
+          await loadPopularMusic();
+          return;
+        }
+        setBrowseNavigation('exploreButton');
+        const requestId = ++feedLoadSequence;
+        results.replaceChildren();
+        results.hidden = false;
+        shortsPanel.hidden = true;
+        channelHeader.hidden = true;
+        resultsHeading.textContent = `Results for "${query}"`;
+        setStatus('Searching Piped metadata instances…');
+        try {
+          const params = new URLSearchParams({ q: query, filter: 'all' });
+          const { data, base } = await requestPiped(`/search?${params}`);
+          if (requestId !== feedLoadSequence) return;
+          const items = (Array.isArray(data) ? data : data.items || [])
+            .map(item => normalizedItem(item, base))
+            .filter(Boolean);
+          feedItems = items.filter(item => item.kind === 'Video');
+          shortItems = feedItems.filter(item => item.isShort);
+          for (const item of items) appendResult(item);
+          renderWatchRelated();
+          setStatus(`${items.length} result${items.length === 1 ? '' : 's'} from ${new URL(base).hostname}.`);
+          if (!items.length) {
+            const empty = document.createElement('p');
+            empty.className = 'empty';
+            empty.textContent = 'No results found. Try a different query.';
+            results.append(empty);
+          }
+        } catch (error) {
+          if (requestId === feedLoadSequence) {
+            setStatus(error instanceof Error ? error.message : String(error));
+          }
+        }
+      }
+
+      async function loadPopularMusic() {
+        const requestId = ++feedLoadSequence;
+        results.replaceChildren();
+        results.hidden = false;
+        shortsPanel.hidden = true;
+        channelHeader.hidden = true;
+        resultsHeading.textContent = 'Popular English music';
+        setStatus('Finding popular English-language songs…');
+        try {
+          const params = new URLSearchParams({ q: 'popular English songs', filter: 'all' });
+          const { data, base } = await requestPiped(`/search?${params}`);
+          if (requestId !== feedLoadSequence) return;
+          const popular = (Array.isArray(data) ? data : data.items || [])
+            .map(item => normalizedItem(item, base))
+            .filter(item => item?.kind === 'Video');
+          const followed = await loadSubscribedVideos();
+          if (requestId !== feedLoadSequence) return;
+          feedItems = uniqueVideos([...followed.items, ...popular]);
+          shortItems = feedItems.filter(item => item.isShort);
+          for (const item of feedItems) appendResult(item);
+          renderWatchRelated();
+          setStatus(`Popular English music and ${followed.items.length} recent videos from channels you follow · ${new URL(base).hostname}.`);
+          if (followed.failed.length) {
+            instanceStatus.textContent = `${followed.failed.length} subscribed channel(s) could not be refreshed.`;
+          }
+          if (!feedItems.length) {
+            const empty = document.createElement('p');
+            empty.className = 'empty';
+            empty.textContent = 'No matching music was found. Try Search or Explore.';
+            results.append(empty);
+          }
+        } catch (error) {
+          if (requestId === feedLoadSequence) {
+            setStatus(error instanceof Error ? error.message : String(error));
+          }
+        }
+      }
+
+      async function loadShorts() {
+        const requestId = ++feedLoadSequence;
+        results.hidden = true;
+        shortsPanel.hidden = false;
+        shortsList.replaceChildren();
+        channelHeader.hidden = true;
+        resultsHeading.textContent = 'Shorts';
+        setStatus('Finding Shorts and clips from channels you follow…');
+        try {
+          let items = feedItems.filter(item => item.isShort);
+          if (!items.length && subscriptions.length) {
+            const followed = await loadSubscribedVideos();
+            if (requestId !== feedLoadSequence) return;
+            items = followed.items.filter(item => item.isShort);
+          }
+          if (!items.length) {
+            const params = new URLSearchParams({ q: 'popular English shorts', filter: 'all' });
+            const { data, base } = await requestPiped(`/search?${params}`);
+            if (requestId !== feedLoadSequence) return;
+            items = (Array.isArray(data) ? data : data.items || [])
+              .map(item => normalizedItem(item, base))
+              .filter(item => item?.kind === 'Video' && item.isShort);
+          }
+          shortItems = uniqueVideos(items);
+          for (const item of shortItems) {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'short-card';
+            const image = document.createElement(item.thumbnail ? 'img' : 'span');
+            if (item.thumbnail) {
+              image.alt = '';
+              image.loading = 'lazy';
+              image.addEventListener('error', () => {
+                const fallback = document.createElement('span');
+                fallback.className = 'thumb-placeholder';
+                fallback.textContent = (item.title || '?').trim().slice(0, 1).toUpperCase();
+                image.replaceWith(fallback);
+              }, { once: true });
+              setPipedImage(image, item.thumbnail);
+            } else {
+              image.className = 'thumb-placeholder';
+              image.textContent = '▶';
+            }
+            const title = document.createElement('span');
+            title.textContent = item.title;
+            card.append(image, title);
+            card.addEventListener('click', () => selectItem({ ...item, isShort: true }));
+            shortsList.append(card);
+          }
+          renderWatchRelated();
+          setStatus(shortItems.length
+            ? `${shortItems.length} Shorts available. Select one, then scroll for more.`
+            : 'No Shorts were identified by this Piped instance yet.');
+          if (!shortItems.length) {
+            const empty = document.createElement('p');
+            empty.className = 'empty';
+            empty.textContent = 'This instance did not identify Shorts in its current results.';
+            shortsList.append(empty);
+          }
+        } catch (error) {
+          if (requestId === feedLoadSequence) {
+            setStatus(error instanceof Error ? error.message : String(error));
+          }
+        }
+      }
+
+      function loadSubscriptions() {
+        feedLoadSequence++;
+        results.replaceChildren();
+        results.hidden = false;
+        shortsPanel.hidden = true;
+        channelHeader.hidden = true;
+        resultsHeading.textContent = 'Subscriptions';
+        feedItems = [];
+        shortItems = [];
+        for (const channel of subscriptions) {
+          appendResult({
+            kind: 'Channel',
+            id: channel.id,
+            title: channel.name,
+            channelId: channel.id,
+            channelName: channel.name,
+            channelAvatar: channel.avatar,
+            avatar: channel.avatar
+          });
+        }
+        setStatus(subscriptions.length
+          ? `${subscriptions.length} subscribed channel(s). Their recent videos are prioritized on Home.`
+          : 'Subscribe to channels to build your feed.');
+        if (!subscriptions.length) {
+          const empty = document.createElement('p');
+          empty.className = 'empty';
+          empty.textContent = 'Channels you subscribe to will appear here.';
+          results.append(empty);
+        }
+      }
+
+      async function openChannel(item) {
+        const requestId = ++feedLoadSequence;
+        results.replaceChildren();
+        results.hidden = false;
+        shortsPanel.hidden = true;
+        channelHeader.hidden = true;
+        resultsHeading.textContent = item.title;
+        setStatus(`Loading ${item.title} metadata…`);
+        try {
+          const { data, base } = await requestPiped(`/channel/${encodeURIComponent(item.id)}`);
+          if (requestId !== feedLoadSequence) return;
+          renderChannelHeader(item, data);
+          const channelUrl = item.original?.url || `/channel/${encodeURIComponent(item.id)}`;
+          const items = (data.relatedStreams || [])
+            .map(stream => normalizedItem({
+              ...stream,
+              type: 'stream',
+              uploaderName: stream.uploaderName || data.name || item.title,
+              uploaderUrl: stream.uploaderUrl || channelUrl,
+              uploaderAvatar: stream.uploaderAvatar || data.avatarUrl || item.channelAvatar || '',
+              channelId: item.id
+            }, base))
+            .filter(Boolean);
+          feedItems = items.filter(result => result.kind === 'Video');
+          shortItems = feedItems.filter(result => result.isShort);
+          for (const stream of items) appendResult(stream);
+          renderWatchRelated();
+          setStatus(`${items.length} videos from ${data.name || item.title}.`);
+        } catch (error) {
+          if (requestId === feedLoadSequence) {
+            setStatus(error instanceof Error ? error.message : String(error));
+          }
+        }
+      }
+
+      function selectItem(item) {
+        const { kind, id } = item;
+        if (kind === 'Channel') {
+          openChannel(item);
+          return;
+        }
+        feedLoadSequence++;
+        currentItem = item;
+        const target = embedUrl(kind === 'Video' ? id : '', kind === 'Playlist' ? id : '');
+        watchView.hidden = false;
+        watchView.classList.toggle('shorts-mode', Boolean(item.isShort));
+        document.getElementById('saveToPlaylist').hidden = kind !== 'Video';
+        playingTitle.textContent = item.title;
+        playingInfo.textContent = `${kind} · Official YouTube player proxied through SuperJet.`;
+        updateWatchChannel(item);
+        renderWatchRelated();
+        setStatus('Opening the official player through the SuperJet proxy…');
+        window.parent.postMessage({
+          type: 'superuser:get-proxy-src',
+          url: target,
+          frameId: 'fluxPlayerFrame'
+        }, location.origin);
+        watchView.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      window.addEventListener('message', event => {
+        if (event.source !== window.parent || event.origin !== location.origin) return;
+        if (event.data?.type === 'superuser:flux-proxy-result' &&
+            typeof event.data.requestId === 'string') {
+          const pending = pendingProxyRequests.get(event.data.requestId);
+          if (!pending) return;
+          pending.cleanup();
+          const statusCode = Number.isInteger(event.data.status) &&
+            event.data.status >= 200 && event.data.status <= 599 ? event.data.status : 502;
+          if (event.data.imageBytes instanceof ArrayBuffer) {
+            pending.resolve(new Response(event.data.imageBytes, {
+              status: statusCode,
+              headers: { 'Content-Type': String(event.data.contentType || 'application/octet-stream') }
+            }));
+            return;
+          }
+          const body = [204, 205, 304].includes(statusCode)
+            ? null
+            : String(event.data.body || '');
+          pending.resolve(new Response(body, { status: statusCode }));
+          return;
+        }
+        if (event.data?.type === 'superuser:flux-player-state') {
+          setStatus(`Official player proxied through ${event.data.engine || 'SuperJet'}.`);
+        } else if (event.data?.type === 'superuser:flux-player-error') {
+          setStatus(event.data.message || 'Could not open the official player.');
+        }
+      });
+
+      document.getElementById('menuButton').addEventListener('click', () => {
+        if (window.matchMedia('(max-width: 760px)').matches) {
+          appLayout.classList.toggle('sidebar-open');
+        } else {
+          appLayout.classList.toggle('sidebar-collapsed');
+        }
+      });
+
+      document.getElementById('homeButton').addEventListener('click', () => {
+        queryInput.value = '';
+        stopCurrentVideo();
+        setBrowseNavigation('homeButton');
+        document.querySelectorAll('#categoryStrip .chip').forEach((chip, index) => {
+          chip.classList.toggle('active', index === 0);
+        });
+        window.scrollTo(0, 0);
+        loadPopularMusic();
+      });
+
+      document.getElementById('exploreButton').addEventListener('click', () => {
+        setBrowseNavigation('exploreButton');
+        queryInput.focus();
+      });
+
+      document.getElementById('shortsButton').addEventListener('click', () => {
+        setBrowseNavigation('shortsButton');
+        loadShorts();
+      });
+
+      document.getElementById('subscriptionsButton').addEventListener('click', () => {
+        setBrowseNavigation('subscriptionsButton');
+        loadSubscriptions();
+      });
+
+      document.querySelectorAll('#categoryStrip .chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          document.querySelectorAll('#categoryStrip .chip').forEach(option => {
+            option.classList.toggle('active', option === chip);
+          });
+          queryInput.value = chip.dataset.query;
+          document.getElementById('homeButton').classList.add('active');
+          document.getElementById('shortsButton').classList.remove('active');
+          document.getElementById('subscriptionsButton').classList.remove('active');
+          if (queryInput.value) search();
+          else loadPopularMusic();
+        });
+      });
+
+      document.getElementById('newPlaylistButton').addEventListener('click', () => {
+        newPlaylistName.value = '';
+        playlistSelect.replaceChildren();
+        showPlaylistDialog();
+        newPlaylistName.focus();
+      });
+      document.getElementById('saveToPlaylist').addEventListener('click', showPlaylistDialog);
+      document.getElementById('cancelPlaylist').addEventListener('click', () => playlistDialog.close());
+      playlistForm.addEventListener('submit', saveCurrentVideo);
+      channelSubscribe.addEventListener('click', () => currentChannel && toggleSubscription(currentChannel));
+      document.getElementById('watchSubscribe').addEventListener('click', () => {
+        if (currentItem?.channelId) {
+          toggleSubscription({
+            id: currentItem.channelId,
+            name: currentItem.channelName,
+            avatar: currentItem.channelAvatar
+          });
+        }
+      });
+
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        search();
+      });
+
+      const route = new URL(location.href);
+      const routeQuery = route.searchParams.get('q');
+      const routeVideo = route.searchParams.get('v');
+      const routePlaylist = route.searchParams.get('list');
+      const routeShort = route.searchParams.get('shorts') === '1';
+      if (routeQuery) queryInput.value = routeQuery;
+      if (routeVideo || routePlaylist) {
+        const target = embedUrl(routeVideo, routePlaylist);
+        watchView.hidden = false;
+        watchView.classList.toggle('shorts-mode', routeShort);
+        currentItem = routeVideo ? {
+          kind: 'Video',
+          id: routeVideo,
+          title: routeShort ? 'YouTube Short' : 'YouTube video',
+          isShort: routeShort
+        } : null;
+        document.getElementById('saveToPlaylist').hidden = !routeVideo;
+        playingTitle.textContent = routePlaylist ? 'YouTube playlist' : 'YouTube video';
+        playingInfo.textContent = 'Official YouTube player opens directly to preserve embed identification.';
+        if (currentItem) updateWatchChannel(currentItem);
+        window.parent.postMessage({
+          type: 'superuser:get-proxy-src',
+          url: target,
+          frameId: 'fluxPlayerFrame'
+        }, location.origin);
+        if (routeShort) loadShorts();
+        else loadPopularMusic();
+      } else if (routeQuery) {
+        search();
+      } else {
+        loadPopularMusic();
+      }
+      discoverPipedInstances();
+      renderSubscriptionLinks();
+      renderPlaylistLinks();
+    })();
+  </script>
+</body>
+</html>

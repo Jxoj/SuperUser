@@ -44,6 +44,7 @@ function createEngineHarness({ loadError, fetchFailures = 0 } = {}) {
   const initializationCalls = [];
   const connectionSettings = [];
   const loggedErrors = [];
+  const pageResponses = [];
   let remainingFetchFailures = fetchFailures;
   const parent = {
     postMessage(message) {
@@ -51,7 +52,12 @@ function createEngineHarness({ loadError, fetchFailures = 0 } = {}) {
     }
   };
   const page = {
-    contentWindow: { focus() {} },
+    contentWindow: {
+      focus() {},
+      postMessage(message) {
+        pageResponses.push(message);
+      }
+    },
     loadListeners: [],
     addEventListener(type, callback, options) {
       if (type !== 'load') return;
@@ -130,6 +136,7 @@ function createEngineHarness({ loadError, fetchFailures = 0 } = {}) {
     location: { origin: 'https://superuser.test', href: 'https://superuser.test/internals/gust/engine.html' },
     localStorage: { getItem: () => 'wss://relay.example/wisp/' },
     URL,
+    Headers,
     Blob,
     TextDecoder,
     Uint8Array,
@@ -154,6 +161,7 @@ function createEngineHarness({ loadError, fetchFailures = 0 } = {}) {
     initializationCalls,
     connectionSettings,
     loggedErrors,
+    pageResponses,
     async send(data) {
       await listeners.get('message')({
         source: parent,
@@ -194,6 +202,26 @@ test('initializes libcurl on the saved Wisp URL and loads through it', async () 
   assert.ok(engine.messages.some(message =>
     message.type === 'superuser:gust-loaded' && message.url === 'https://example.com/image.png'),
   JSON.stringify(engine.messages));
+});
+
+test('sends browser-style referrers with bridged cross-origin media requests', async () => {
+  const engine = createEngineHarness();
+  await new Promise(resolve => setImmediate(resolve));
+  await engine.send({
+    type: 'superuser:gust-navigate',
+    url: 'https://pigeonduck.example/watch',
+    wisp: 'wss://relay.example/wisp/'
+  });
+  await engine.sendFromPage({
+    type: 'request',
+    id: 1,
+    url: 'https://media.example/manifest.mpd',
+    options: { method: 'GET', headers: {} }
+  });
+
+  assert.equal(engine.requests[1].url, 'https://media.example/manifest.mpd');
+  assert.equal(engine.requests[1].options.referrer, 'https://pigeonduck.example/');
+  assert.equal(engine.pageResponses[0].status, 200);
 });
 
 test('bounds concurrent resource work and preserves result order', async () => {

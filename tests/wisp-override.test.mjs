@@ -66,6 +66,68 @@ test('rejects non-WebSocket endpoints from a server-list JSON file', async () =>
   await assert.rejects(catalog.load(), /contains an invalid endpoint/);
 });
 
+test('Wisp discovery stops after one pass when all configured servers fail', async () => {
+  const start = appSource.indexOf('  async function discoverAndConnectWisp(');
+  const end = appSource.indexOf('\n\n  async function initScramjetProxy', start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  let probes = 0;
+  const context = {
+    document: { getElementById: () => null },
+    localStorage: { getItem: () => null, removeItem() {} },
+    WISP_OVERRIDE_KEY: 'override',
+    WISP_STORAGE_KEY: 'wisp',
+    SETTINGS_KEY: 'settings',
+    loadWispServerCatalog: async () => [{ group: 'Test', url: 'wss://offline.example/' }],
+    attemptConnectWisp: async () => {
+      probes++;
+      return null;
+    },
+    addLog() {},
+    settings: { wispVersion: 'auto' }
+  };
+  vm.runInNewContext(
+    `${appSource.slice(start, end)}\nglobalThis.discover = discoverAndConnectWisp;`,
+    context
+  );
+
+  await assert.rejects(context.discover(), /All 1 configured Wisp servers failed/);
+  assert.equal(probes, 1);
+});
+
+test('Wisp failover discovery skips the endpoint that just failed', async () => {
+  const start = appSource.indexOf('  async function discoverAndConnectWisp(');
+  const end = appSource.indexOf('\n\n  async function initScramjetProxy', start);
+  const probed = [];
+  const context = {
+    document: { getElementById: () => null },
+    localStorage: { getItem: () => null, removeItem() {} },
+    WISP_OVERRIDE_KEY: 'override',
+    WISP_STORAGE_KEY: 'wisp',
+    SETTINGS_KEY: 'settings',
+    loadWispServerCatalog: async () => [
+      { group: 'Test', url: 'wss://failed.example/' },
+      { group: 'Test', url: 'wss://backup.example/' }
+    ],
+    attemptConnectWisp: async url => {
+      probed.push(url);
+      return null;
+    },
+    addLog() {},
+    settings: { wispVersion: 'auto' }
+  };
+  vm.runInNewContext(
+    `${appSource.slice(start, end)}\nglobalThis.discover = discoverAndConnectWisp;`,
+    context
+  );
+
+  await assert.rejects(
+    context.discover('auto', undefined, new Set(['wss://failed.example/'])),
+    /All 1 configured Wisp servers failed/
+  );
+  assert.deepEqual(probed, ['wss://backup.example/']);
+});
+
 test('keeps Google homepage navigation on the root URL', () => {
   const start = appSource.indexOf('  function getEffectiveLoadUrl(url)');
   const end = appSource.indexOf('\n\n  function getDisplayUrl', start);

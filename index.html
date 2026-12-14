@@ -2017,6 +2017,7 @@
           <tr><td class="cmd-name">sudo &lt;url&gt;</td><td class="cmd-expl">Browse directly to any website</td></tr>
           <tr><td class="cmd-name">sudo google &lt;query&gt;</td><td class="cmd-expl">Search Google</td></tr>
           <tr><td class="cmd-name">sudo yt &lt;query&gt;</td><td class="cmd-expl">Search YouTube</td></tr>
+          <tr><td class="cmd-name">sudo flux</td><td class="cmd-expl">Open Flux video explorer</td></tr>
           <tr><td class="cmd-name">sudo</td><td class="cmd-expl">Show all commands</td></tr>
           <tr><td class="cmd-name">sudo help</td><td class="cmd-expl">Open this commands reference</td></tr>
           <tr><td class="cmd-name">sudo logs</td><td class="cmd-expl">Open system and proxy diagnostics</td></tr>
@@ -2289,13 +2290,15 @@
   const TABS_KEY         = sessionStorageKey('superuser-tabs');
   const EXTENSIONS_KEY   = 'superuser-extensions';
   const GAMEPAD_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4m-2-2v4"/><line x1="15" y1="11" x2="15.01" y2="11"/><line x1="18" y1="13" x2="18.01" y2="13"/></svg>';
-  const SHORTCUTS_KEY    = 'superuser-shortcuts';
+  const MOVIES_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M19.2 6.35a9 9 0 1 0 0 11.3l-2.45-2.1a5.8 5.8 0 1 1 0-7.1z"/><circle cx="19.1" cy="18.1" r="2" fill="#4388ff"/></svg>';
+  const SHORTCUTS_KEY    = sessionStorageKey('superuser-shortcuts');
   const DEFAULT_SHORTCUTS = [
-    { title: 'Google', url: 'https://www.google.com', domain: 'google.com' },
-    { title: 'YouTube', url: 'https://www.youtube.com', domain: 'youtube.com' },
     { title: 'Discord', url: 'https://discord.com/app', domain: 'discord.com' },
     { title: 'ChatGPT', url: 'https://chatgpt.com', domain: 'chatgpt.com' },
     { title: 'Games', url: 'su://games', svg: GAMEPAD_SVG },
+    { title: 'Flux', url: 'su://flux', icon: '✦' },
+    { title: 'YouTube', url: 'https://www.youtube.com/', domain: 'youtube.com' },
+    { title: 'Movies', url: 'su://movies', svg: MOVIES_SVG },
     { title: 'Soundboard', url: 'https://www.myinstants.com/' },
     { title: 'Extensions', url: 'su://extensions', icon: '🧩' }
   ];
@@ -2338,6 +2341,23 @@
   let extensionCatalog = [];
   const sessionConfigKey = sessionStorageKey('superuser-session-configured');
   let CAS_SESSION_START = '';
+  let YOUTUBE_REDIRECT_URL = 'su://flux';
+  const requestedYoutubeRedirect = sessionParams.get('su_youtube_redirect') || '';
+  if (CAS_SESSION_ID && requestedYoutubeRedirect === 'off') {
+    YOUTUBE_REDIRECT_URL = '';
+  } else if (CAS_SESSION_ID && requestedYoutubeRedirect) {
+    try {
+      const redirectUrl = new URL(requestedYoutubeRedirect);
+      if (requestedYoutubeRedirect === 'su://flux' ||
+          (redirectUrl.protocol === 'https:' && !redirectUrl.username && !redirectUrl.password)) {
+        YOUTUBE_REDIRECT_URL = redirectUrl.href;
+      } else {
+        console.error('Ignoring invalid YouTube redirect URL.');
+      }
+    } catch (error) {
+      console.error(`Ignoring invalid YouTube redirect URL: ${error.message}`);
+    }
+  }
   if (CAS_SESSION_ID && !localStorage.getItem(sessionConfigKey)) {
     const requestedStart = sessionParams.get('su_start') || '';
     if (requestedStart) {
@@ -2367,15 +2387,15 @@
         shortcut && typeof shortcut.title === 'string' && typeof shortcut.url === 'string');
     }
   } catch (_) {}
-  if (!localStorage.getItem('superuser-games-shortcut-v1')) {
+  if (!localStorage.getItem(sessionStorageKey('superuser-games-shortcut-v1'))) {
     const gamesShortcut = DEFAULT_SHORTCUTS.find(shortcut => shortcut.title === 'Games');
     if (gamesShortcut && !visibleShortcuts.some(shortcut => shortcut.title === gamesShortcut.title)) {
       visibleShortcuts = [...visibleShortcuts, gamesShortcut];
       localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(visibleShortcuts));
     }
-    localStorage.setItem('superuser-games-shortcut-v1', 'true');
+    localStorage.setItem(sessionStorageKey('superuser-games-shortcut-v1'), 'true');
   }
-  if (!localStorage.getItem('superuser-shortcuts-v2')) {
+  if (!localStorage.getItem(sessionStorageKey('superuser-shortcuts-v2'))) {
     for (const title of ['Soundboard', 'Extensions']) {
       const shortcut = DEFAULT_SHORTCUTS.find(item => item.title === title);
       if (shortcut && !visibleShortcuts.some(item => item.title === title)) {
@@ -2383,7 +2403,51 @@
       }
     }
     localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(visibleShortcuts));
-    localStorage.setItem('superuser-shortcuts-v2', 'true');
+    localStorage.setItem(sessionStorageKey('superuser-shortcuts-v2'), 'true');
+  }
+  if (!localStorage.getItem(sessionStorageKey('superuser-flux-shortcut-v1'))) {
+    const fluxShortcut = DEFAULT_SHORTCUTS.find(shortcut => shortcut.title === 'Flux');
+    if (fluxShortcut && !visibleShortcuts.some(shortcut => shortcut.title === fluxShortcut.title)) {
+      visibleShortcuts = [...visibleShortcuts, fluxShortcut];
+    }
+    localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(visibleShortcuts));
+    localStorage.setItem(sessionStorageKey('superuser-flux-shortcut-v1'), 'true');
+  }
+  if (!localStorage.getItem(sessionStorageKey('superuser-youtube-shortcut-v1'))) {
+    const youtubeShortcut = DEFAULT_SHORTCUTS.find(shortcut => shortcut.title === 'YouTube');
+    if (youtubeShortcut && !visibleShortcuts.some(shortcut => shortcut.title === youtubeShortcut.title)) {
+      const fluxIndex = visibleShortcuts.findIndex(shortcut => shortcut.title === 'Flux');
+      const insertAt = fluxIndex < 0 ? visibleShortcuts.length : fluxIndex + 1;
+      visibleShortcuts = [
+        ...visibleShortcuts.slice(0, insertAt),
+        youtubeShortcut,
+        ...visibleShortcuts.slice(insertAt)
+      ];
+    }
+    localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(visibleShortcuts));
+    localStorage.setItem(sessionStorageKey('superuser-youtube-shortcut-v1'), 'true');
+  }
+  if (!localStorage.getItem(sessionStorageKey('superuser-movies-shortcut-v1'))) {
+    const moviesShortcut = DEFAULT_SHORTCUTS.find(shortcut => shortcut.title === 'Movies');
+    if (moviesShortcut && !visibleShortcuts.some(shortcut => shortcut.title === moviesShortcut.title)) {
+      visibleShortcuts = [...visibleShortcuts, moviesShortcut];
+    }
+    localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(visibleShortcuts));
+    localStorage.setItem(sessionStorageKey('superuser-movies-shortcut-v1'), 'true');
+  }
+  const shortcutConfigKey = sessionStorageKey('superuser-shortcuts-configured');
+  const requestedShortcutRemovals = new Set(['google']);
+  if (CAS_SESSION_ID && !localStorage.getItem(shortcutConfigKey)) {
+    for (const title of (sessionParams.get('su_remove_shortcuts') || '').split(',')) {
+      if (title.trim()) requestedShortcutRemovals.add(title.trim().toLowerCase());
+    }
+    localStorage.setItem(shortcutConfigKey, 'true');
+  }
+  const filteredShortcuts = visibleShortcuts.filter(shortcut =>
+    !requestedShortcutRemovals.has(shortcut.title.toLowerCase()));
+  if (filteredShortcuts.length !== visibleShortcuts.length) {
+    visibleShortcuts = filteredShortcuts;
+    localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(visibleShortcuts));
   }
 
   const AD_HOSTS = /(^|\.)((doubleclick|googlesyndication|googleadservices|adnxs|adsrvr|advertising|imasdk|adform|criteo|taboola|outbrain|scorecardresearch)\.)/i;
@@ -2526,6 +2590,29 @@
     return ordered;
   }
 
+  function installYoutubeEmbedReferer(transport) {
+    const request = transport.request.bind(transport);
+    transport.request = (url, method, body, headers, signal) => {
+      let target;
+      try {
+        target = new URL(url);
+      } catch {
+        return request(url, method, body, headers, signal);
+      }
+      if (!['www.youtube-nocookie.com', 'youtube-nocookie.com'].includes(target.hostname) ||
+          !/^\/embed\//.test(target.pathname)) {
+        return request(url, method, body, headers, signal);
+      }
+
+      const requestHeaders = Array.isArray(headers)
+        ? headers.filter(entry => Array.isArray(entry) && String(entry[0]).toLowerCase() !== 'referer')
+        : [];
+      requestHeaders.push(['referer', `${location.origin}/`]);
+      return request(url, method, body, requestHeaders, signal);
+    };
+    return transport;
+  }
+
   function getWispUrl() {
     return localStorage.getItem(WISP_STORAGE_KEY) || 'Auto-discovery';
   }
@@ -2656,6 +2743,7 @@
       if (ready && tab && /^https?:\/\//i.test(tab.url)) {
         loadUrlInFrame(tab.url, true);
       }
+      return ready;
     } catch (error) {
       const developerStatus = document.getElementById('wispServerOverrideStatus');
       const findingStatus = document.getElementById('wispFindingOverrideStatus');
@@ -2663,6 +2751,7 @@
       if (findingStatus) findingStatus.textContent = error.message;
       addLog(`Could not change Wisp server: ${error.message}`, 'err');
       showToast(`Could not change Wisp server: ${error.message}`, true);
+      return false;
     }
   }
   function getWispVersion(wispUrl, preference = settings.wispVersion) {
@@ -2728,7 +2817,11 @@
     }
   }
 
-  async function discoverAndConnectWisp(preference = settings.wispVersion, isCurrent = () => true) {
+  async function discoverAndConnectWisp(
+    preference = settings.wispVersion,
+    isCurrent = () => true,
+    excludedUrls = new Set()
+  ) {
     const screen    = document.getElementById('wispFindingScreen');
     const counterEl = document.getElementById('wispFindingCounter');
     const serverEl  = document.getElementById('wispFindingServer');
@@ -2796,69 +2889,59 @@
     }
 
     screen?.classList.remove('hidden');
-    let retryAttempt = 0;
-    while (isCurrent()) {
-      retryAttempt++;
-      ui('Loading server catalog…', 'Reading assets/backend/wisps.json…', 0);
+    ui('Loading server catalog…', 'Reading assets/backend/wisps.json…', 0);
+    try {
+      const allServers = await loadWispServerCatalog();
+      if (!isCurrent()) return null;
 
-      try {
-        const allServers = await loadWispServerCatalog();
-        if (!isCurrent()) return null;
+      const candidates = allServers.filter(server => !excludedUrls.has(server.url));
+      const total = candidates.length;
+      addLog(`Probing all ${total} configured Wisp servers...`, 'info');
+      for (let index = 0; index < total; index++) {
+        const server = candidates[index];
+        const current = index + 1;
+        const percent = Math.round((current / total) * 95);
+        ui(`Checking ${current}/${total}`, `${server.group}: ${server.url}`, percent);
+        addLog(`[${current}/${total}] Checking ${server.group}: ${server.url}`, 'info');
 
-        const total = allServers.length;
-        addLog(`Probing all ${total} configured Wisp servers...`, 'info');
-        for (let index = 0; index < total; index++) {
-          const server = allServers[index];
-          const current = index + 1;
-          const percent = Math.round((current / total) * 95);
-          ui(`Checking ${current}/${total}`, `${server.group}: ${server.url}`, percent);
-          addLog(`[${current}/${total}] Checking ${server.group}: ${server.url}`, 'info');
-
-          const result = await attemptConnectWisp(server.url, 10000, preference);
-          if (!isCurrent()) {
-            result?.transport.close?.();
-            return null;
-          }
-          if (!result || result.rateLimited) {
-            if (result?.rateLimited) {
-              result.transport.close?.();
-              addLog(`${server.url} returned HTTP 429; checking the next server.`, 'warn');
-            }
-            continue;
-          }
-
-          localStorage.setItem(WISP_STORAGE_KEY, server.url);
-          try {
-            localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-          } catch (error) {
-            addLog(`Could not persist Wisp settings: ${error.message}`, 'warn');
-          }
-          ui(`Connected (${current}/${total})`, `${server.group}: ${server.url}`, 100);
-          if (overrideStatus) overrideStatus.textContent = 'Automatic discovery selected.';
-          addLog(`Connected to ${server.group}: ${server.url}`, 'ok');
-          await sleep(300);
-          if (!isCurrent()) {
+        const result = await attemptConnectWisp(server.url, 10000, preference);
+        if (!isCurrent()) {
+          result?.transport.close?.();
+          return null;
+        }
+        if (!result || result.rateLimited) {
+          if (result?.rateLimited) {
             result.transport.close?.();
-            return null;
+            addLog(`${server.url} returned HTTP 429; checking the next server.`, 'warn');
           }
-          screen?.classList.add('hidden');
-          return result;
+          continue;
         }
 
-        throw new Error(`All ${total} configured Wisp servers failed their 10-second connection check`);
-      } catch (error) {
-        if (!isCurrent()) return null;
-        const delay = Math.min(retryAttempt * 2000, 10000);
-        addLog(`Wisp discovery attempt ${retryAttempt} failed: ${error.message}`, 'err');
-        ui(
-          `No server connected — retrying in ${Math.ceil(delay / 1000)}s`,
-          error.message,
-          0
-        );
-        await sleep(delay);
+        localStorage.setItem(WISP_STORAGE_KEY, server.url);
+        try {
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+        } catch (error) {
+          addLog(`Could not persist Wisp settings: ${error.message}`, 'warn');
+        }
+        ui(`Connected (${current}/${total})`, `${server.group}: ${server.url}`, 100);
+        if (overrideStatus) overrideStatus.textContent = 'Automatic discovery selected.';
+        addLog(`Connected to ${server.group}: ${server.url}`, 'ok');
+        await sleep(300);
+        if (!isCurrent()) {
+          result.transport.close?.();
+          return null;
+        }
+        screen?.classList.add('hidden');
+        return result;
       }
+
+      throw new Error(`All ${total} configured Wisp servers failed their 10-second connection check`);
+    } catch (error) {
+      if (!isCurrent()) return null;
+      addLog(`Wisp discovery failed: ${error.message}`, 'err');
+      ui('No server connected', error.message, 0);
+      throw error;
     }
-    return null;
   }
 
   async function initScramjetProxy() {
@@ -2877,7 +2960,7 @@
           throw new Error('Could not connect to any Wisp server.');
         }
         const previousTransport = activeTransport;
-        activeTransport = wispResult.transport;
+        activeTransport = installYoutubeEmbedReferer(wispResult.transport);
         if (scramjet) scramjet.setTransport(wispResult.transport);
         if (previousTransport && previousTransport !== activeTransport) previousTransport.close?.();
         isProxyReady = true;
@@ -2944,7 +3027,7 @@
         throw new Error('Could not connect to any Wisp server.');
       }
 
-      const transport = wispResult.transport;
+      const transport = installYoutubeEmbedReferer(wispResult.transport);
       const previousTransport = activeTransport;
       activeTransport = transport;
 
@@ -3069,6 +3152,7 @@
   const tabList = document.getElementById('tabList');
 
   function createTab(url = 'home') {
+    if (url !== 'home') url = redirectYoutubeUrl(url, YOUTUBE_REDIRECT_URL);
     const id = ++tabCounter;
     const isHome = url === 'home';
     const tab = {
@@ -3111,6 +3195,7 @@
         id: tab.id, url: tab.url, title: tab.title, favicon: tab.favicon
       }))
     }));
+    notifyCasParent('statechange', getCasInstanceState());
   }
 
   function migrateInternalGameUrl(url) {
@@ -3121,11 +3206,7 @@
       for (let attempt = 0; attempt < 5; attempt++) {
         const currentUrl = new URL(candidate, APP_BASE_URL);
         if (currentUrl.origin === location.origin && currentUrl.pathname.startsWith(gamesPath)) {
-          const path = currentUrl.pathname.slice(gamesPath.length);
-          const provider = path.split('/')[0];
-          if (!provider || provider === 'index.html') return `su://games${currentUrl.search}`;
-          if (!/^[a-z0-9_-]+$/i.test(provider)) return url;
-          return `su://games/${provider}${currentUrl.search}`;
+          return `su://games${currentUrl.search}`;
         }
         if (currentUrl.origin !== location.origin || !currentUrl.pathname.startsWith(proxyPath)) return candidate;
         const segments = currentUrl.pathname.slice(proxyPath.length).split('/').reverse();
@@ -3150,7 +3231,10 @@
       if (!saved?.tabs?.length) return false;
       const restored = saved.tabs.map(savedTab => ({
         ...savedTab,
-        url: migrateInternalGameUrl(savedTab.url)
+        url: redirectYoutubeUrl(
+          migrateInternalGameUrl(savedTab.url),
+          YOUTUBE_REDIRECT_URL
+        )
       }));
       const uniqueTabs = restored.filter((savedTab, index, list) =>
         list.findIndex(candidate => candidate.url === savedTab.url && candidate.title === savedTab.title) === index);
@@ -3299,7 +3383,7 @@
   function normalizeUrl(raw) {
     let u = raw.trim();
     if (!u) return '';
-    if (/^su:\/\/(?:games(?:\/[a-z0-9_-]+)?|extensions|bookmarks|2fa)\/?(?:\?[^#]*)?$/i.test(u)) return u.replace(/\/(?=\?)/, '').replace(/\/$/, '');
+    if (/^su:\/\/(?:games(?:\/[a-z0-9_-]+)?|extensions|bookmarks|2fa|flux|movies)\/?(?:\?[^#]*)?$/i.test(u)) return u.replace(/\/(?=\?)/, '').replace(/\/$/, '');
     if (u.includes(' ') || !u.includes('.')) {
       const provider = document.getElementById('topSearchProvider')?.value ||
         settings.searchProvider || 'duckduckgo';
@@ -3423,12 +3507,64 @@
     return url;
   }
 
+  function redirectYoutubeUrl(url, endpoint) {
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || !endpoint) return url;
+    try {
+      const source = new URL(url);
+      const host = source.hostname.toLowerCase();
+      if (host !== 'youtube.com' && !host.endsWith('.youtube.com') &&
+          host !== 'youtu.be' && host !== 'youtube-nocookie.com' &&
+          !host.endsWith('.youtube-nocookie.com')) return url;
+
+      if (endpoint === 'su://flux') {
+        const params = new URLSearchParams();
+        const videoPath = source.pathname === '/embed/videoseries'
+          ? null
+          : source.pathname.match(/^\/(?:shorts|embed|live)\/([^/]+)/i);
+        if (host === 'youtu.be' && source.pathname.length > 1) {
+          params.set('v', source.pathname.slice(1));
+        } else if (videoPath) {
+          params.set('v', videoPath[1]);
+        } else if (source.pathname === '/results') {
+          params.set('q', source.searchParams.get('search_query') || '');
+        } else if (/^\/(?:@|channel\/|c\/|user\/)/i.test(source.pathname)) {
+          params.set('q', source.pathname);
+        } else {
+          for (const [key, value] of source.searchParams) {
+            if (['v', 'list', 'index', 't', 'start', 'q', 'shorts'].includes(key)) params.append(key, value);
+          }
+        }
+        if (/^\/shorts\//i.test(source.pathname)) params.set('shorts', '1');
+        for (const [key, value] of source.searchParams) {
+          if (['list', 'index', 't', 'start'].includes(key) && !params.has(key)) params.append(key, value);
+        }
+        return `su://flux${params.size ? `?${params}` : ''}`;
+      }
+
+      const destination = new URL(endpoint);
+      const route = host === 'youtu.be' ? '/watch' : source.pathname;
+      destination.pathname = `${destination.pathname.replace(/\/+$/, '')}${route}`;
+      const query = new URLSearchParams(destination.search);
+      if (host === 'youtu.be' && source.pathname.length > 1 && !source.searchParams.has('v')) {
+        query.set('v', source.pathname.slice(1));
+      }
+      for (const [key, value] of source.searchParams) query.append(key, value);
+      destination.search = query.toString();
+      destination.hash = source.hash;
+      return destination.href;
+    } catch (error) {
+      console.error(`Could not route YouTube URL to Flux: ${error.message}`);
+      return url;
+    }
+  }
+
   function navigate(rawUrl) {
-    const url = normalizeUrl(rawUrl);
-    if (!url) {
+    const normalizedUrl = normalizeUrl(rawUrl);
+    if (!normalizedUrl) {
       showToast('Blocked ad/tracker URL', true);
       return;
     }
+    const url = redirectYoutubeUrl(normalizedUrl, YOUTUBE_REDIRECT_URL);
 
     let currentTab = getActiveTab();
     if (!currentTab) {
@@ -3438,6 +3574,8 @@
     if (currentTab) {
       currentTab.url = url;
       currentTab.title = url.startsWith('su://games') ? 'Games' :
+        url.startsWith('su://flux') ? 'Flux' :
+        url.startsWith('su://movies') ? 'Movies' :
         url.startsWith('su://extensions') ? 'Extensions' :
         url.startsWith('su://bookmarks') ? 'Bookmarks' :
         url.startsWith('su://2fa') ? '2FA' : getHost(url);
@@ -3452,6 +3590,175 @@
     }
 
     loadUrlInFrame(url);
+  }
+
+  const CAS_PARENT_API = sessionParams.get('su_parent_api') === '1' &&
+    Boolean(CAS_SESSION_ID) && window.parent !== window;
+  const CAS_PARENT_CHANNEL = 'superuser-browser';
+  let CAS_PARENT_ORIGIN = '';
+  let CAS_APP_READY = false;
+
+  function getCasInstanceState() {
+    return {
+      sessionId: CAS_SESSION_ID,
+      activeTabId,
+      tabs: tabs.map(tab => ({
+        id: tab.id, url: tab.url, title: tab.title, favicon: tab.favicon,
+        active: tab.id === activeTabId
+      })),
+      wispServer: getWispUrl(),
+      wispOverride: localStorage.getItem(WISP_OVERRIDE_KEY) || ''
+    };
+  }
+
+  function notifyCasParent(type, result) {
+    if (!CAS_PARENT_API || !CAS_PARENT_ORIGIN) return;
+    window.parent.postMessage({
+      channel: CAS_PARENT_CHANNEL,
+      type,
+      sessionId: CAS_SESSION_ID,
+      result
+    }, CAS_PARENT_ORIGIN);
+  }
+
+  function normalizeCasNavigation(value) {
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new TypeError('url must be a non-empty string.');
+    }
+    if (value.trim() === 'home') return 'home';
+    const url = normalizeUrl(value);
+    if (!url) throw new Error('The requested URL was blocked or invalid.');
+    if (url.startsWith('su://')) return url;
+    const parsed = new URL(url);
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+      throw new TypeError('url must resolve to a credential-free HTTP(S) URL.');
+    }
+    return redirectYoutubeUrl(parsed.href, YOUTUBE_REDIRECT_URL);
+  }
+
+  async function handleCasParentCommand(action, args = {}) {
+    switch (action) {
+      case 'getState':
+        return getCasInstanceState();
+      case 'getTabs':
+        return getCasInstanceState().tabs;
+      case 'getShortcuts':
+        return visibleShortcuts.map(shortcut => ({ ...shortcut }));
+      case 'removeShortcut': {
+        if (typeof args.title !== 'string' || !args.title.trim()) {
+          throw new TypeError('title must be a non-empty string.');
+        }
+        const title = args.title.trim().toLowerCase();
+        visibleShortcuts = visibleShortcuts.filter(shortcut =>
+          shortcut.title.toLowerCase() !== title);
+        localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(visibleShortcuts));
+        renderShortcuts();
+        return visibleShortcuts.map(shortcut => ({ ...shortcut }));
+      }
+      case 'addShortcut': {
+        const shortcut = args.shortcut;
+        if (!shortcut || typeof shortcut.title !== 'string' ||
+            !shortcut.title.trim() || shortcut.title.trim().length > 40 ||
+            typeof shortcut.url !== 'string') {
+          throw new TypeError('shortcut requires a title and HTTP(S) URL.');
+        }
+        const url = new URL(shortcut.url);
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+          throw new TypeError('shortcut URL must be a credential-free HTTP(S) URL.');
+        }
+        const title = shortcut.title.trim();
+        if (visibleShortcuts.some(item => item.title.toLowerCase() === title.toLowerCase())) {
+          throw new Error('A shortcut with that name already exists.');
+        }
+        visibleShortcuts.push({ title, url: url.href, domain: url.hostname });
+        localStorage.setItem(SHORTCUTS_KEY, JSON.stringify(visibleShortcuts));
+        renderShortcuts();
+        return visibleShortcuts.map(item => ({ ...item }));
+      }
+      case 'createTab': {
+        const url = normalizeCasNavigation(args.url === undefined ? 'home' : args.url);
+        createTab(url);
+        return getCasInstanceState();
+      }
+      case 'switchTab': {
+        if (!Number.isInteger(args.tabId) || !tabs.some(tab => tab.id === args.tabId)) {
+          throw new Error('Unknown tab ID.');
+        }
+        switchTab(args.tabId);
+        return getCasInstanceState();
+      }
+      case 'closeTab': {
+        if (!Number.isInteger(args.tabId) || !tabs.some(tab => tab.id === args.tabId)) {
+          throw new Error('Unknown tab ID.');
+        }
+        closeTab(args.tabId);
+        return getCasInstanceState();
+      }
+      case 'navigate': {
+        const url = normalizeCasNavigation(args.url);
+        const tab = args.tabId === undefined
+          ? getActiveTab()
+          : tabs.find(candidate => candidate.id === args.tabId);
+        if (!tab) throw new Error('Unknown tab ID.');
+        if (url === 'home') {
+          tab.url = 'home';
+          tab.title = 'New Tab';
+          tab.favicon = '';
+          switchTab(tab.id);
+        } else {
+          if (tab.id !== activeTabId) switchTab(tab.id);
+          navigate(url);
+        }
+        return getCasInstanceState();
+      }
+      case 'getWispServers':
+        return await loadWispServerCatalog();
+      case 'setWispServer': {
+        const url = args.url === undefined ? '' : args.url;
+        if (typeof url !== 'string') throw new TypeError('url must be a string.');
+        const changed = await selectWispServerOverride(url);
+        if (!changed) throw new Error('Could not apply the requested Wisp server.');
+        return getCasInstanceState();
+      }
+      default:
+        throw new Error(`Unsupported SuperUser command: ${action}`);
+    }
+  }
+
+  if (CAS_PARENT_API) {
+    window.addEventListener('message', async event => {
+      const request = event.data;
+      if (event.source !== window.parent || !request ||
+          request.channel !== CAS_PARENT_CHANNEL ||
+          request.sessionId !== CAS_SESSION_ID) return;
+      if (request.type === 'hello') {
+        CAS_PARENT_ORIGIN = event.origin;
+        if (CAS_APP_READY) notifyCasParent('ready');
+        return;
+      }
+      if (!CAS_PARENT_ORIGIN || event.origin !== CAS_PARENT_ORIGIN ||
+          typeof request.requestId !== 'string' ||
+          typeof request.action !== 'string') return;
+
+      try {
+        const result = await handleCasParentCommand(request.action, request.args);
+        event.source.postMessage({
+          channel: CAS_PARENT_CHANNEL,
+          sessionId: CAS_SESSION_ID,
+          requestId: request.requestId,
+          ok: true,
+          result
+        }, event.origin);
+      } catch (error) {
+        event.source.postMessage({
+          channel: CAS_PARENT_CHANNEL,
+          sessionId: CAS_SESSION_ID,
+          requestId: request.requestId,
+          ok: false,
+          error: error.message
+        }, event.origin);
+      }
+    });
   }
 
   function showBrowserError(status, url) {
@@ -3595,8 +3902,10 @@
     if (!tab) return;
     tab.fakeLoadingPreview = false;
     const internalUrl = getInternalGameUrl(url);
+    const isDirectInternalUrl = Boolean(internalUrl);
     const usesGust = settings.engine === 'gust';
-    if (!internalUrl && (!isProxyReady || (!usesGust && !scramjet))) {
+    const usesSuperJet = !usesGust;
+    if (!isDirectInternalUrl && (!isProxyReady || (usesSuperJet && !scramjet))) {
       tab.url = url;
       showBrowserView();
       browserErrorScreen.hidden = true;
@@ -3634,13 +3943,13 @@
         if (tab.id === activeTabId && !document.hidden) updateTabMetadata(tab);
       }, 3000);
     }
-    if (!internalUrl && !usesGust && !tab.sjFrame) {
+    if (!isDirectInternalUrl && usesSuperJet && !tab.sjFrame) {
       tab.sjFrame = window.ScrambleFrame.bindToSuperJet(scramjet, tab.frame);
     }
 
     document.querySelectorAll('.browser-tab-frame').forEach(frame => frame.classList.remove('active'));
     tab.frameHost.classList.add('active');
-    sjFrame = internalUrl || usesGust ? null : tab.sjFrame;
+    sjFrame = isDirectInternalUrl || !usesSuperJet ? null : tab.sjFrame;
     if (tab.retry404Timer) {
       clearTimeout(tab.retry404Timer);
       tab.retry404Timer = null;
@@ -3665,13 +3974,13 @@
 
     try {
       tab.navigationPending = true;
-      if (internalUrl) {
+      if (isDirectInternalUrl) {
         tab.frame.dataset.engine = 'internal';
         tab.frame.dataset.gustLoaded = '';
         tab.gustReady = false;
         tab.frame.dataset.loaded = 'true';
         tab.frame.src = internalUrl;
-      } else if (usesGust) {
+      } else if (!usesSuperJet) {
         tab.sjFrame = null;
         tab.frame.dataset.loaded = 'true';
         tab.frame.dataset.engine = 'gust';
@@ -3688,6 +3997,7 @@
           tab.gustPendingUrl = '';
         }
       } else {
+        const loadTargetUrl = url;
         tab.frame.dataset.engine = 'scramjet';
         tab.frame.dataset.gustLoaded = '';
         tab.gustReady = false;
@@ -3696,7 +4006,7 @@
         tab.codecNavigationId = navigationId;
         import(appPath('assets/js/codecs.js'))
           .then(async ({ adapters, registry }) => {
-            const encodedPath = await adapters.registry.encode(registry.nextPrefix(), getEffectiveLoadUrl(url));
+            const encodedPath = await adapters.registry.encode(registry.nextPrefix(), getEffectiveLoadUrl(loadTargetUrl));
             if (tab.codecNavigationId !== navigationId) return;
             const routePath = encodedPath.replace(/^\/assets\//, '').replace(/^\/+/, '');
             const framePath = `${tab.sjFrame.prefix}${routePath}`;
@@ -3715,8 +4025,8 @@
           .catch(error => {
             if (tab.codecNavigationId !== navigationId) return;
             if (settings.fakeLoading) {
-              const encodedTarget = scramjetUrlRegistry?.encodeScramjetUrl(getEffectiveLoadUrl(url)) ||
-                encodeURIComponent(getEffectiveLoadUrl(url));
+              const encodedTarget = scramjetUrlRegistry?.encodeScramjetUrl(getEffectiveLoadUrl(loadTargetUrl)) ||
+                encodeURIComponent(getEffectiveLoadUrl(loadTargetUrl));
               const previewUrl = new URL(`${tab.sjFrame.prefix}${encodedTarget}`, location.origin);
               tab.frame.dataset.loaded = 'false';
               tab.navigationPending = false;
@@ -3739,10 +4049,25 @@
 
   function getInternalGameUrl(url) {
     if (!url || typeof url !== 'string') return '';
-    const match = /^su:\/\/games(?:\/([a-z0-9_-]+))?\/?(?:\?[^#]*)?(?:#.*)?$/i.exec(url);
+    if (/^su:\/\/flux\/?(?:\?[^#]*)?(?:#.*)?$/i.test(url)) {
+      const route = new URL(url);
+      const fluxUrl = new URL(appPath('internals/flux/index.html'), APP_BASE_URL);
+      fluxUrl.search = route.search;
+      if (CAS_SESSION_ID) fluxUrl.searchParams.set('su_session', CAS_SESSION_ID);
+      fluxUrl.hash = route.hash;
+      return fluxUrl.href;
+    }
+    if (/^su:\/\/movies\/?(?:\?[^#]*)?(?:#.*)?$/i.test(url)) {
+      const route = new URL(url);
+      const moviesUrl = new URL(appPath('internals/movies/index.html'), APP_BASE_URL);
+      moviesUrl.search = route.search;
+      moviesUrl.searchParams.set('su_internal_version', '2');
+      moviesUrl.hash = route.hash;
+      return moviesUrl.href;
+    }
+    const match = /^su:\/\/games(?:\/[a-z0-9_-]+)?\/?(?:\?[^#]*)?(?:#.*)?$/i.exec(url);
     if (match) {
       const route = new URL(url);
-      if (match[1]) route.searchParams.set('provider', match[1]);
       const hubUrl = new URL(appPath('internals/games/index.html'), APP_BASE_URL);
       hubUrl.search = route.search;
       hubUrl.hash = route.hash;
@@ -3756,6 +4081,27 @@
     }
     if (/^su:\/\/2fa\/?(?:\?[^#]*)?(?:#.*)?$/i.test(url)) {
       return new URL(appPath('internals/2fa/index.html'), APP_BASE_URL).href;
+    }
+    const internalMatch = /^su:\/\/internal\/([a-z0-9_-]+(?:\/[a-z0-9_-]+)*)\/?(?:\?[^#]*)?(?:#.*)?$/i.exec(url);
+    if (internalMatch) {
+      const internalPages = new Set([
+        '2fa',
+        'bookmarks',
+        'extensions',
+        'flux',
+        'games',
+        'movies',
+        'gust/engine'
+      ]);
+      const page = internalMatch[1].toLowerCase();
+      if (!internalPages.has(page)) return '';
+      const route = new URL(url);
+      const pageUrl = new URL(appPath(`internals/${page}/index.html`), APP_BASE_URL);
+      if (page === 'gust/engine') pageUrl.pathname = new URL(appPath('internals/gust/engine.html'), APP_BASE_URL).pathname;
+      pageUrl.search = route.search;
+      if (page === 'movies') pageUrl.searchParams.set('su_internal_version', '2');
+      pageUrl.hash = route.hash;
+      return pageUrl.href;
     }
     return '';
   }
@@ -3780,11 +4126,329 @@
     }
   }
 
+  const fluxProxyRequests = new Map();
+  const moviesProxyRequests = new Map();
+
+  function getMoviesProxyRequestTarget(value, method, responseType) {
+    const target = new URL(value);
+    if (target.protocol !== 'https:' || target.username || target.password || target.port ||
+        target.hash || target.search.length > 4096) {
+      throw new Error('Movies proxy requests must use credential-free HTTPS URLs.');
+    }
+    if (responseType === 'json' && method === 'GET' &&
+        target.hostname === 'v3-cinemeta.strem.io' &&
+        /^\/(?:catalog|meta)\/(?:movie|series)\/[A-Za-z0-9_~.!*'()%=&,+@:\/-]+\.json$/.test(target.pathname) &&
+        !/(?:^|\/)\.{1,2}(?:\/|$)/.test(target.pathname)) {
+      return target;
+    }
+    if (responseType === 'json' && method === 'GET' &&
+        target.hostname === 'cinemeta-catalogs.strem.io' &&
+        /^\/top\/catalog\/(?:movie|series)\/[A-Za-z0-9_~.!*'()%=&,+@:\/-]+\.json$/.test(target.pathname) &&
+        !/(?:^|\/)\.{1,2}(?:\/|$)/.test(target.pathname)) {
+      return target;
+    }
+    if (responseType === 'json' && method === 'POST' &&
+        target.hostname === 'graphql.anilist.co' && target.pathname === '/') {
+      return target;
+    }
+    if (responseType === 'image' && method === 'GET' &&
+        target.hostname === 'images.metahub.space' &&
+        /^\/poster\/(?:small|medium|large)\/[A-Za-z0-9_-]+\/img$/.test(target.pathname)) {
+      return target;
+    }
+    if (responseType === 'image' && method === 'GET' &&
+        /^s[1-4]\.anilist\.co$/.test(target.hostname) &&
+        /^\/file\/anilistcdn\/media\/[A-Za-z0-9_./=%~-]+$/.test(target.pathname)) {
+      return target;
+    }
+    throw new Error('Movies proxy request destination is not an allowed metadata or image endpoint.');
+  }
+
+  function getMoviesPlayerTarget(value) {
+    const target = new URL(value);
+    const allowedPath =
+      (target.hostname === 'player.vidfast.vc' &&
+        /^\/(?:movie\/(?:tt\d+|\d+)|tv\/(?:tt\d+|\d+)\/\d+\/\d+)$/.test(target.pathname)) ||
+      (['embed.vidbinge.com', 'vid-src.top'].includes(target.hostname) &&
+        /^\/embed\/(?:movie\/(?:tt\d+|\d+)|tv\/(?:tt\d+|\d+)\/\d+\/\d+)$/.test(target.pathname)) ||
+      (target.hostname === 'multiembed.mov' && target.pathname === '/directstream.php' &&
+        /^(?:tt\d+|\d+)$/.test(target.searchParams.get('video_id') || '') &&
+        target.searchParams.get('tmdb') === '0') ||
+      (target.hostname === 'www.2embed.cc' &&
+        /^\/(?:embed\/(?:tt\d+|\d+)|embedtv\/(?:tt\d+|\d+)(?:&s=\d+&e=\d+)?)$/.test(target.pathname));
+    if (target.protocol !== 'https:' || target.username || target.password || target.port ||
+        target.hash || target.search.length > 2048 || !allowedPath) {
+      throw new Error('Movies player destination is not an allowed HTTPS embed.');
+    }
+    return target;
+  }
+
+  async function handleMoviesProxyRequest(event, tab, data) {
+    const key = `${tab.id}:${data.requestId}`;
+    const isImageRequest = data.responseType === 'image';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), isImageRequest ? 8000 : 15000);
+    moviesProxyRequests.set(key, { controller, source: event.source });
+    const respond = (message, transfer = []) => {
+      event.source.postMessage({
+        type: 'superuser:movies-proxy-result',
+        requestId: data.requestId,
+        ...message
+      }, event.origin, transfer);
+    };
+    try {
+      const method = data.method;
+      const target = getMoviesProxyRequestTarget(data.url, method, data.responseType);
+      const body = method === 'POST' ? data.body : null;
+      if (typeof body !== 'string' || body.length > 100_000) {
+        if (method === 'POST') throw new Error('Movies metadata request body is too large.');
+      }
+      if (!isProxyReady || !activeTransport) {
+        throw new Error('SuperJet Wisp transport is not connected.');
+      }
+      const headers = mimicChromeHeaders({
+        accept: isImageRequest ? 'image/avif,image/webp,image/*,*/*;q=0.8' :
+          'application/json, text/plain, */*',
+        ...(method === 'POST' ? {
+          'content-type': 'application/json',
+          origin: location.origin
+        } : {})
+      }, method, '', 'cors');
+      const response = await activeTransport.request(
+        target,
+        method,
+        body,
+        Object.entries(headers),
+        controller.signal
+      );
+      const status = Number.isInteger(response.status) ? response.status : 502;
+      if (isImageRequest && status >= 200 && status < 300) {
+        const contentType = Array.isArray(response.headers)
+          ? response.headers.find(([name]) => String(name).toLowerCase() === 'content-type')?.[1]
+          : '';
+        if (!/^image\/(?:jpeg|png|webp|gif|avif)(?:\s*;|$)/i.test(String(contentType || ''))) {
+          throw new Error('Movies image request returned an unsupported content type.');
+        }
+        const bytes = await readFluxTransportBytes(response.body, 5_000_000);
+        respond({
+          status,
+          imageBytes: bytes.buffer,
+          contentType: String(contentType)
+        }, [bytes.buffer]);
+        return;
+      }
+      respond({
+        status,
+        body: await readFluxTransportBody(response.body),
+        contentType: 'application/json; charset=utf-8'
+      });
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        respond({ status: 502, body: error.message || 'Movies proxy request failed.' });
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (moviesProxyRequests.get(key)?.controller === controller) moviesProxyRequests.delete(key);
+    }
+  }
+
+  function isAllowedFluxImagePath(pathname, host) {
+    if (pathname.length > 4096) return false;
+    if (host === 'i.ytimg.com') {
+      return /^\/vi(?:_webp)?\/[A-Za-z0-9_-]{11}\/[A-Za-z0-9_.-]+$/.test(pathname);
+    }
+    return host === 'yt3.ggpht.com' &&
+      /^\/(?:(?:ytc|a)\/)?[A-Za-z0-9_-]{8,2048}=s\d{2,3}(?:-[A-Za-z0-9_-]+)*$/.test(pathname);
+  }
+
+  function getFluxProxyRequestTarget(value, responseType = 'text') {
+    const target = new URL(value);
+    if (target.protocol !== 'https:' || target.username || target.password || target.port ||
+        target.hash || target.search.length > 4096) {
+      throw new Error('Flux proxy requests must use credential-free HTTPS URLs.');
+    }
+    if (responseType !== 'text' && responseType !== 'image') {
+      throw new Error('Flux proxy request type is not allowed.');
+    }
+    const isPipedApi = responseType === 'text' && /piped/i.test(target.hostname);
+    const isPipedInstanceList = responseType === 'text' &&
+      target.hostname === 'raw.githubusercontent.com' &&
+      target.pathname === '/TeamPiped/documentation/main/content/docs/public-instances/index.md';
+    const isYoutubeImage = responseType === 'image' &&
+      ['i.ytimg.com', 'yt3.ggpht.com'].includes(target.hostname) &&
+      isAllowedFluxImagePath(target.pathname, target.hostname);
+    const pipedProxyUpstream = target.hostname.startsWith('piped-proxy.')
+      ? target.searchParams.get('host')
+      : '';
+    const isPipedProxyImage = responseType === 'image' &&
+      (
+        (/^piped-proxy\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(target.hostname) &&
+          ['i.ytimg.com', 'yt3.ggpht.com'].includes(pipedProxyUpstream) &&
+          isAllowedFluxImagePath(target.pathname, pipedProxyUpstream)) ||
+        (/^pipedproxy-[a-z0-9-]+\.kavin\.rocks$/.test(target.hostname) &&
+          (isAllowedFluxImagePath(target.pathname, 'i.ytimg.com') ||
+            isAllowedFluxImagePath(target.pathname, 'yt3.ggpht.com')))
+      );
+    if (!isPipedApi && !isPipedInstanceList && !isYoutubeImage && !isPipedProxyImage) {
+      throw new Error('Flux proxy request destination is not an allowed Piped endpoint.');
+    }
+    return target;
+  }
+
+  async function handleFluxProxyRequest(event, tab, data) {
+    const requestId = data.requestId;
+    const key = `${tab.id}:${requestId}`;
+    const isImageRequest = data.responseType === 'image';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), isImageRequest ? 6000 : 12000);
+    fluxProxyRequests.set(key, { controller, source: event.source });
+    const respond = (message, transfer = []) => {
+      event.source.postMessage({
+        type: 'superuser:flux-proxy-result',
+        requestId,
+        ...message
+      }, event.origin, transfer);
+    };
+    try {
+      const target = getFluxProxyRequestTarget(data.url, isImageRequest ? 'image' : 'text');
+      if (!isProxyReady || !activeTransport) {
+        throw new Error('SuperJet Wisp transport is not connected.');
+      }
+      const headers = mimicChromeHeaders({
+        accept: isImageRequest ? 'image/avif,image/webp,image/*,*/*;q=0.8' :
+          'application/json, text/plain, */*'
+      }, 'GET', '', 'cors');
+      const response = await activeTransport.request(
+        target,
+        'GET',
+        null,
+        Object.entries(headers),
+        controller.signal
+      );
+      const status = Number.isInteger(response.status) ? response.status : 502;
+      if (isImageRequest && status >= 200 && status < 300) {
+        const contentType = Array.isArray(response.headers)
+          ? response.headers.find(([name]) => String(name).toLowerCase() === 'content-type')?.[1]
+          : '';
+        if (!/^image\/(?:jpeg|png|webp|gif|avif)(?:\s*;|$)/i.test(String(contentType || ''))) {
+          throw new Error('Flux image proxy returned an unsupported content type.');
+        }
+        const bytes = await readFluxTransportBytes(response.body, 5_000_000);
+        respond({
+          status,
+          imageBytes: bytes.buffer,
+          contentType: String(contentType)
+        }, [bytes.buffer]);
+        return;
+      }
+      const body = await readFluxTransportBody(response.body);
+      respond({
+        status,
+        body
+      });
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        respond({ status: 502, body: error.message || 'Flux proxy request failed.' });
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (fluxProxyRequests.get(key)?.controller === controller) fluxProxyRequests.delete(key);
+    }
+  }
+
+  async function readFluxTransportBody(body) {
+    return new TextDecoder().decode(await readFluxTransportBytes(body, 2_000_000));
+  }
+
+  async function readFluxTransportBytes(body, maxBytes) {
+    if (typeof body === 'string') {
+      const bytes = new TextEncoder().encode(body);
+      if (bytes.byteLength > maxBytes) throw new Error('Flux proxy response exceeded the size limit.');
+      return bytes;
+    }
+    if (body instanceof ArrayBuffer) {
+      if (body.byteLength > maxBytes) throw new Error('Flux proxy response exceeded the size limit.');
+      return new Uint8Array(body.slice(0));
+    }
+    if (ArrayBuffer.isView(body)) {
+      if (body.byteLength > maxBytes) throw new Error('Flux proxy response exceeded the size limit.');
+      return new Uint8Array(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength));
+    }
+    if (body && typeof body.getReader === 'function') {
+      const reader = body.getReader();
+      const chunks = [];
+      let totalBytes = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+          totalBytes += chunk.byteLength;
+          if (totalBytes > maxBytes) {
+            await reader.cancel();
+            throw new Error('Flux proxy response exceeded the size limit.');
+          }
+          chunks.push(chunk);
+        }
+      } finally {
+        reader.releaseLock?.();
+      }
+      const bytes = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return bytes;
+    }
+    if (body == null) return new Uint8Array();
+    throw new TypeError('Wisp returned an unsupported Flux response body.');
+  }
+
   window.addEventListener('message', event => {
     const tab = getActiveTab();
     if (event.origin !== location.origin) return;
     const data = event.data;
     if (!data || typeof data !== 'object') return;
+
+    if ((data.type === 'superuser:movies-proxy-abort' ||
+         data.type === 'superuser:movies-proxy-fetch') &&
+        typeof data.requestId === 'string' && data.requestId.length <= 100) {
+      const moviesTab = tabs.find(candidate => event.source === candidate.frame?.contentWindow &&
+        candidate.url.startsWith('su://movies'));
+      if (!moviesTab) return;
+      const key = `${moviesTab.id}:${data.requestId}`;
+      if (data.type === 'superuser:movies-proxy-abort') {
+        const request = moviesProxyRequests.get(key);
+        if (request?.source === event.source) request.controller.abort();
+        return;
+      }
+      if (typeof data.url !== 'string' || data.url.length > 8192 ||
+          !['GET', 'POST'].includes(data.method) ||
+          !['json', 'image'].includes(data.responseType) ||
+          (data.method === 'POST' && typeof data.body !== 'string')) return;
+      void handleMoviesProxyRequest(event, moviesTab, data);
+      return;
+    }
+
+    if (data.type === 'superuser:flux-proxy-abort' && typeof data.requestId === 'string') {
+      const sourceTab = tabs.find(candidate => event.source === candidate.frame?.contentWindow &&
+        candidate.url.startsWith('su://flux'));
+      if (!sourceTab) return;
+      const request = fluxProxyRequests.get(`${sourceTab.id}:${data.requestId}`);
+      if (request?.source === event.source) request.controller.abort();
+      return;
+    }
+
+    if (data.type === 'superuser:flux-proxy-fetch' &&
+        typeof data.requestId === 'string' && data.requestId.length <= 100 &&
+        typeof data.url === 'string' && data.url.length <= 8192) {
+      const fluxTab = tabs.find(candidate => event.source === candidate.frame?.contentWindow &&
+        candidate.url.startsWith('su://flux'));
+      if (!fluxTab) return;
+      void handleFluxProxyRequest(event, fluxTab, data);
+      return;
+    }
 
     if (data.type === 'superuser:navigate' && typeof data.url === 'string') {
       navigate(data.url.trim());
@@ -3803,16 +4467,69 @@
     }
 
     if (data.type === 'superuser:get-proxy-src' && typeof data.url === 'string') {
-      try {
-        const gameFrame = tab?.frame?.contentDocument?.getElementById('providerFrame');
-        if (gameFrame && scramjet) {
-          const gameSjFrame = scramjet.createFrame(gameFrame);
-          gameSjFrame.go(data.url.trim());
-        } else {
-          navigate(data.url.trim());
+      if (data.frameId === 'moviesPlayerFrame') {
+        const moviesTab = tabs.find(candidate => event.source === candidate.frame?.contentWindow &&
+          candidate.url.startsWith('su://movies'));
+        if (!moviesTab) return;
+        try {
+          const target = getMoviesPlayerTarget(data.url);
+          const playerFrame = moviesTab.frame?.contentDocument?.getElementById('moviesPlayerFrame');
+          if (!playerFrame) throw new Error('Movies player frame is unavailable.');
+          if (!scramjet) throw new Error('SuperJet is unavailable; the Movies player cannot be proxied.');
+          playerFrame.referrerPolicy = 'origin';
+          if (moviesTab.moviesPlayerProxyElement !== playerFrame) {
+            moviesTab.moviesPlayerProxyFrame = scramjet.createFrame(playerFrame);
+            moviesTab.moviesPlayerProxyElement = playerFrame;
+          }
+          moviesTab.moviesPlayerProxyFrame.go(target.href);
+          moviesTab.frame.contentWindow.postMessage({
+            type: 'superuser:movies-player-state',
+            proxied: true,
+            engine: 'scramjet'
+          }, location.origin);
+        } catch (error) {
+          moviesTab.frame?.contentWindow?.postMessage({
+            type: 'superuser:movies-player-error',
+            message: error.message
+          }, location.origin);
         }
-      } catch (_) {
-        navigate(data.url.trim());
+        return;
+      }
+      if (data.frameId === 'fluxPlayerFrame') {
+        if (event.source !== tab?.frame?.contentWindow || !tab?.url?.startsWith('su://flux')) return;
+        try {
+          const target = new URL(data.url);
+          const playlistId = target.searchParams.get('list') || '';
+          const validEmbedPath = /^\/embed\/[A-Za-z0-9_-]{11}$/i.test(target.pathname) ||
+            (target.pathname === '/embed/videoseries' && /^[A-Za-z0-9_-]{6,128}$/.test(playlistId));
+          const validPlayerUrl = target.protocol === 'https:' &&
+            ['www.youtube-nocookie.com', 'youtube-nocookie.com'].includes(target.hostname) &&
+            validEmbedPath &&
+            target.searchParams.get('origin') === location.origin &&
+            target.searchParams.get('enablejsapi') === '1' &&
+            !target.username && !target.password;
+          const playerFrame = tab?.frame?.contentDocument?.getElementById('fluxPlayerFrame');
+          if (!validPlayerUrl || !playerFrame) throw new Error('Invalid Flux player destination');
+          if (!scramjet) throw new Error('SuperJet is unavailable; the YouTube player cannot be proxied.');
+          playerFrame.referrerPolicy = 'origin';
+          if (tab.fluxPlayerProxyElement !== playerFrame) {
+            const proxyFrame = scramjet.createFrame(playerFrame);
+            tab.fluxPlayerProxyElement = playerFrame;
+            tab.fluxPlayerProxyFrame = proxyFrame;
+          }
+          tab.fluxPlayerProxyFrame.go(target.href);
+          tab.frame.contentWindow.postMessage({
+            type: 'superuser:flux-player-state',
+            proxied: true,
+            engine: 'scramjet'
+          }, location.origin);
+        } catch (error) {
+          tab?.frame?.contentWindow?.postMessage({
+            type: 'superuser:flux-player-error',
+            message: error.message
+          }, location.origin);
+        }
+        return;
       }
       return;
     }
@@ -3846,12 +4563,16 @@
     frameLoader.classList.remove('hidden');
     frameLoaderMsg.textContent = `Server error 500. Retrying on alternate Wisp server (attempt ${tab.wispRetryCount}/3)...`;
     addLog(`HTTP 500 on ${tab.url}. Auto-rotating to alternate Wisp server...`, 'warn');
+    const failedWispUrl = localStorage.getItem(WISP_STORAGE_KEY);
+    const failedTransport = activeTransport;
     localStorage.removeItem(WISP_STORAGE_KEY);
     try {
-      const nextWisp = await discoverAndConnectWisp();
+      const excludedUrls = failedWispUrl ? new Set([failedWispUrl]) : new Set();
+      const nextWisp = await discoverAndConnectWisp(settings.wispVersion, undefined, excludedUrls);
       if (nextWisp && nextWisp.transport) {
-        activeTransport = nextWisp.transport;
+        activeTransport = installYoutubeEmbedReferer(nextWisp.transport);
         scramjet.setTransport(activeTransport);
+        if (failedTransport && failedTransport !== activeTransport) failedTransport.close?.();
         addLog(`Switched Wisp transport to ${nextWisp.url}, retrying page...`, 'ok');
         setTimeout(() => {
           isRotatingWisp = false;
@@ -3859,7 +4580,9 @@
         }, 400);
         return;
       }
-    } catch (_) {}
+    } catch (error) {
+      addLog(`Wisp failover could not find a replacement: ${error.message}`, 'err');
+    }
     isRotatingWisp = false;
     showBrowserError(500, tab.url);
   }
@@ -3914,7 +4637,7 @@
       loc = tab.url || tab.frame?.contentDocument?.location?.href || tab.frame?.src || '';
     }
     if (!loc || loc === 'about:blank') return;
-    if (isInternalGameDocument(loc) && !tab.url.startsWith('su://games')) return;
+    if (isInternalGameDocument(loc) && !tab.url.startsWith('su://')) return;
 
     let doc = null;
     try { doc = tab.frame.contentDocument; } catch (_) {}
@@ -3958,6 +4681,8 @@
     try { host = new URL(publicUrl).hostname; } catch (_) {}
     let suTitle = 'SuperUser';
     if (tab.url.startsWith('su://games')) suTitle = 'Games';
+    else if (tab.url.startsWith('su://flux')) suTitle = 'Flux';
+    else if (tab.url.startsWith('su://movies')) suTitle = 'Movies';
     else if (tab.url.startsWith('su://extensions')) suTitle = 'Extensions';
     else if (tab.url.startsWith('su://bookmarks')) suTitle = 'Bookmarks';
     else if (tab.url.startsWith('su://2fa')) suTitle = '2FA';
@@ -4003,6 +4728,20 @@
           const a = e.target?.closest?.('a[href]');
           if (!a) return;
           const h = getScramjetLinkTarget(tab, a.href);
+          const youtubeTarget = redirectYoutubeUrl(h, YOUTUBE_REDIRECT_URL);
+          if (youtubeTarget !== h) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (
+              a.target === '_blank' || a.target === '_new' ||
+              e.button === 1 || e.ctrlKey || e.metaKey || e.shiftKey
+            ) {
+              createTab(youtubeTarget);
+            } else if (tab.id === activeTabId) {
+              navigate(youtubeTarget);
+            }
+            return;
+          }
           const directSearchTarget = unwrapDuckDuckGoLiteRedirect(tab.url, h);
           if (directSearchTarget) {
             e.preventDefault();
@@ -4084,11 +4823,8 @@
       }
       const tab = getActiveTab();
       if (tab?.url?.startsWith('su://games')) {
-        const gameFrame = tab.frame?.contentDocument?.getElementById('providerFrame');
-        if (gameFrame) {
-          await (gameFrame.requestFullscreen?.() || frameArea.requestFullscreen());
-          return;
-        }
+        await frameArea.requestFullscreen();
+        return;
       }
       await frameArea.requestFullscreen();
     } catch (error) {
@@ -4181,6 +4917,7 @@
     { cmd: 'sudo bookmarks',         desc: 'Open bookmarks manager (su://bookmarks)' },
     { cmd: 'sudo 2fa',               desc: 'Open 2FA authenticator (su://2fa)' },
     { cmd: 'sudo games',             desc: 'Open games library (su://games)' },
+    { cmd: 'sudo flux',              desc: 'Open Flux video explorer (su://flux)' },
     { cmd: 'sudo blank',             desc: 'Launch proxy in about:blank (tab cloaking)' },
     { cmd: 'sudo intro',             desc: 'Replay typewriter bump & ripple intro' },
     { cmd: 'sudo reload',            desc: 'Reload current page' },
@@ -4441,6 +5178,10 @@
         navigate('su://games');
         return;
       }
+      if (command === 'flux') {
+        navigate('su://flux');
+        return;
+      }
 
       if (command.startsWith('search ')) {
         const q = args.slice(7).trim();
@@ -4537,19 +5278,13 @@ window.addEventListener('message', event => {
   });
   document.getElementById('gamesSidebarBtn')?.addEventListener('click', () => navigate('su://games'));
 
-  // Games fullscreen listener: hides search bar and buttons while in fullscreen
+  // Games fullscreen listener keeps the app chrome out of the way.
   document.addEventListener('fullscreenchange', () => {
     const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
     const tab = getActiveTab();
     const isGames = tab?.url?.startsWith('su://games') || (document.fullscreenElement && document.fullscreenElement.closest && document.fullscreenElement.closest('#frameArea'));
     if (isFs && isGames) {
       document.body.classList.add('games-fullscreen');
-      try {
-        const gameFrame = tab?.frame?.contentDocument?.getElementById('providerFrame');
-        if (gameFrame && document.fullscreenElement !== gameFrame) {
-          gameFrame.requestFullscreen?.().catch(() => {});
-        }
-      } catch (_) {}
     } else {
       document.body.classList.remove('games-fullscreen');
     }
@@ -5689,9 +6424,18 @@ window.addEventListener('message', event => {
   let restoredTabs = false;
   populateWispServerOverride();
   initScramjetProxy().then(ready => {
-    if (ready && !restoredTabs) {
+    if (!restoredTabs) {
       restoredTabs = true;
       if (!restoreTabs()) createTab(CAS_SESSION_START || 'home');
+      CAS_APP_READY = true;
+      notifyCasParent('ready');
+      if (!ready) {
+        addLog('Browser is ready for internal pages; external browsing requires a working Wisp server.', 'warn');
+        const activeTab = getActiveTab();
+        if (activeTab && /^https?:\/\//i.test(activeTab.url)) {
+          showBrowserError('offline', activeTab.url);
+        }
+      }
     }
   });
 

@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cine.</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --card: #14171c;
+    --input: #14171c;
+    --muted: #1b2028;
+    --fg: #e8eaed;
+    --fg-muted: #8b929c;
+    --border: #232830;
+    --border-hover: #3a424e;
+    --primary: #3b82f6;
+    --secondary: #232830;
+    --secondary-fg: #e8eaed;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); }
+  body { font-family: Inter, system-ui, -apple-system, sans-serif; color: var(--fg); font-size: 14px; }
+  body.ani { --primary: #a855f7; }
+  #app { max-width: 1400px; margin: 0 auto; padding: 20px; }
+  .bar { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .logo { font-size: 18px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+  .logo span { color: var(--primary); }
+  .srcsel { width: auto; padding: 6px 9px; font-size: 12px; border-radius: 999px; background: var(--secondary); color: var(--fg); border: 1px solid var(--border); }
+  .srcsel:hover { border-color: var(--border-hover); }
+  .searchwrap { flex: 1; }
+  input[type=search], select { width: 100%; padding: 9px 12px; font-size: 14px; font-family: inherit; background: var(--input); color: var(--fg); border: 1px solid var(--border); border-radius: 8px; outline: none; }
+  input:focus, select:focus { border-color: var(--border-hover); }
+  input::placeholder { color: var(--fg-muted); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .tab { padding: 6px 13px; font-size: 13px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--fg-muted); cursor: pointer; font-family: inherit; }
+  .tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .genres { margin-left: auto; }
+  .genres select { width: auto; min-width: 118px; padding: 6px 9px; font-size: 12px; border-radius: 999px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: pointer; text-align: left; padding: 0; font-family: inherit; color: var(--fg); }
+  .card:hover { border-color: var(--border-hover); }
+  .thumb { position: relative; aspect-ratio: 2/3; background: var(--muted); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ph { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 26px; color: var(--fg-muted); }
+  .badge { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.75); color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 4px; }
+  .ctitle { padding: 7px 8px 9px; font-size: 12px; line-height: 1.3; }
+  .cmeta { color: var(--fg-muted); font-size: 11px; margin-top: 3px; }
+  .status { padding: 40px 0; text-align: center; color: var(--fg-muted); font-size: 13px; line-height: 1.6; }
+  .back { background: none; border: none; color: var(--fg-muted); cursor: pointer; font-size: 13px; font-family: inherit; padding: 0 0 14px; }
+  .back:hover { color: var(--fg); }
+  .detail { display: flex; gap: 16px; max-width: 700px; }
+  .dposter { width: 124px; flex: 0 0 124px; aspect-ratio: 2/3; border-radius: 10px; overflow: hidden; background: var(--muted); border: 1px solid var(--border); }
+  .dposter img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .dinfo { flex: 1; min-width: 0; }
+  h2 { font-size: 20px; font-weight: 500; margin: 0 0 6px; line-height: 1.25; }
+  .sub { color: var(--fg-muted); font-size: 12px; margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .ov { font-size: 13px; line-height: 1.6; margin-bottom: 16px; }
+  .play { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 10px 20px; font-size: 14px; font-weight: 500; cursor: pointer; font-family: inherit; }
+  .play:hover { opacity: .9; }
+  .frame { aspect-ratio: 16/9; width: 100%; background: #000; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+  .frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .servers { display: flex; gap: 6px; align-items: center; margin: 12px 0 4px; flex-wrap: wrap; }
+  .servers span { font-size: 12px; color: var(--fg-muted); }
+  .srv { padding: 5px 11px; font-size: 12px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--fg-muted); cursor: pointer; font-family: inherit; }
+  .srv.on { background: var(--secondary); color: var(--secondary-fg); border-color: var(--border-hover); }
+  .srv .tag { font-size: 10px; opacity: .65; margin-left: 4px; }
+  .ext { margin-left: auto; font-size: 12px; color: var(--fg-muted); text-decoration: none; border: 1px solid var(--border); border-radius: 999px; padding: 5px 11px; background: transparent; cursor: pointer; font-family: inherit; }
+  .ext:hover { color: var(--fg); border-color: var(--border-hover); }
+  .eps { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; margin-top: 10px; max-width: 700px; }
+  .ep { padding: 8px 4px; font-size: 12px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--fg); cursor: pointer; font-family: inherit; }
+  .ep.on { background: var(--primary); color: #fff; border-color: var(--primary); }
+  .seasons { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+  .seasons label { font-size: 12px; color: var(--fg-muted); }
+  .seasons select { width: auto; min-width: 130px; }
+  .notice { font-size: 12px; color: var(--fg-muted); margin: 10px 0 0; line-height: 1.6; }
+  .note { font-size: 11px; color: var(--fg-muted); margin-top: 18px; line-height: 1.6; border-top: 1px solid var(--border); padding-top: 12px; }
+  .hide { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <div class="logo">cine<span>.</span></div>
+    <select id="source" class="srcsel" aria-label="Source">
+      <option value="cine">cine.</option>
+      <option value="ani">Ani.</option>
+    </select>
+    <div class="searchwrap"><input type="search" id="q" placeholder="Search movies and shows" autocomplete="off"></div>
+  </div>
+
+  <div id="browse">
+    <div class="tabs">
+      <span id="tabhost" style="display:contents"></span>
+      <div class="genres"><select id="genre"><option value="">All genres</option></select></div>
+    </div>
+    <div id="grid" class="grid"></div>
+    <div id="gstatus" class="status hide"></div>
+  </div>
+
+  <div id="detail" class="hide"></div>
+  <div id="player" class="hide"></div>
+
+  <div class="note">Metadata from Stremio's Cinemeta addon (cine.) and AniList (Ani.). Playback is a third-party iframe — servers are ordered cleanest first; if one stalls, switch server or open it in a new tab. Anime servers take an AniList ID directly, so no IMDb match is needed.</div>
+</div>
+
+<script>
+(function(){
+  const META = 'https://v3-cinemeta.strem.io';
+  const CATALOG = 'https://cinemeta-catalogs.strem.io/top';
+  const ART = 'https://images.metahub.space';
+  const ANILIST = 'https://graphql.anilist.co';
+  const GENRES = ['Action','Adventure','Animation','Comedy','Crime','Documentary','Drama','Family','Fantasy','Horror','Mystery','Romance','Sci-Fi','Thriller','War','Western'];
+  const ANI_GENRES = ['Action','Adventure','Comedy','Drama','Ecchi','Fantasy','Horror','Mahou Shoujo','Mecha','Music','Mystery','Psychological','Romance','Sci-Fi','Slice of Life','Sports','Supernatural','Thriller'];
+  const ANI_FIELDS = 'id idMal title{romaji english} coverImage{extraLarge large} averageScore startDate{year} episodes nextAiringEpisode{episode} format description(asHtml:false)';
+  const QUALITIES = ['auto','1080p','720p','480p','360p'];
+  const QUALITY_DEFAULT = '720p';
+
+  const readStore = (k, fallback, valid) => {
+    try { const v = localStorage.getItem(k); return valid.includes(v) ? v : fallback; } catch { return fallback; }
+  };
+  const writeStore = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+  const state = {
+    source: 'cine', type: 'movie', genre: '', server: 0,
+    quality: readStore('cine.q', QUALITY_DEFAULT, QUALITIES),
+    audio: readStore('cine.audio', 'sub', ['sub','dub']),
+    item: null, season: 1, episode: 1
+  };
+
+  const MOVIE_SERVERS = [
+    { name: 'VidFast', tag: 'clean', q: true,
+      movie: id => 'https://player.vidfast.vc/movie/' + id + '?autoPlay=true',
+      tv: (id,s,e) => 'https://player.vidfast.vc/tv/' + id + '/' + s + '/' + e + '?autoPlay=true' },
+    { name: 'VidBinge', tag: 'no ads', q: true,
+      movie: id => 'https://embed.vidbinge.com/embed/movie/' + id,
+      tv: (id,s,e) => 'https://embed.vidbinge.com/embed/tv/' + id + '/' + s + '/' + e },
+    { name: 'VidSrc', tag: 'light', q: false,
+      movie: id => 'https://vid-src.top/embed/movie/' + id,
+      tv: (id,s,e) => 'https://vid-src.top/embed/tv/' + id + '/' + s + '/' + e },
+    { name: 'SuperEmbed', tag: 'backup', q: false,
+      movie: id => 'https://multiembed.mov/directstream.php?video_id=' + id + '&tmdb=0',
+      tv: (id,s,e) => 'https://multiembed.mov/directstream.php?video_id=' + id + '&tmdb=0&s=' + s + '&e=' + e },
+    { name: '2Embed', tag: 'backup', q: false,
+      movie: id => 'https://www.2embed.cc/embed/' + id,
+      tv: (id,s,e) => 'https://www.2embed.cc/embedtv/' + id + '&s=' + s + '&e=' + e }
+  ];
+
+  // Anime servers key by AniList id. No IMDb resolution involved.
+  const ANIME_SERVERS = [
+    { name: 'AniSrc', tag: 'clean', q: false,
+      url: (ids, ep, a) => 'https://anisrc.ru/embed/anime/' + ids.ani + '/' + ep + (a === 'dub' ? '-dub' : '') + '?autoplay=1&autonext=1' },
+    { name: 'VidNest', tag: 'clean', q: false,
+      url: (ids, ep, a) => 'https://vidnest.fun/anime/' + ids.ani + '/' + ep + '/' + a },
+    { name: 'MegaVid', tag: 'multi-sub', q: false,
+      url: (ids, ep, a) => 'https://megavid.buzz/ani/' + ids.ani + '/' + ep + '/' + a },
+    { name: 'VidNest Pahe', tag: 'mirror', q: false,
+      url: (ids, ep, a) => 'https://vidnest.fun/animepahe/' + ids.ani + '/' + ep + '/' + a },
+    { name: 'VidSrc', tag: 'backup', q: false,
+      url: (ids, ep, a) => 'https://vidsrc.cc/v2/embed/anime/ani/' + ids.ani + '/' + ep + '/' + a },
+    { name: 'MegaVid MAL', tag: 'backup', q: false,
+      url: (ids, ep, a) => ids.mal ? 'https://megavid.buzz/mal/' + ids.mal + '/' + ep + '/' + a : null }
+  ];
+
+  const $ = s => document.querySelector(s);
+  const el = (t, c, h) => { const n = document.createElement(t); if (c) n.className = c; if (h !== undefined) n.innerHTML = h; return n; };
+  const strip = s => (s || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{3,}/g, '\n\n').trim();
+  const cleanQ = s => (s || '').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').trim();
+  const withQuality = (url, q) => (!url || !q || q === 'auto' ? url : url + (url.includes('?') ? '&' : '?') + 'quality=' + q);
+
+  /* ---------------- transport ---------------- */
+  let transport = 'direct';
+  const TARGET = location.origin === 'null' ? '*' : location.origin;
+  const isFramed = window.parent !== window;
+
+  let proxyRequestCounter = 0;
+  const pendingProxyRequests = new Map();
+
+  function isAllowedDirect(url) {
+    let t;
+    try { t = new URL(url, location.href); } catch { return false; }
+    if (t.protocol !== 'https:' || t.username || t.password || t.port || t.hash) return false;
+    if (t.hostname === 'v3-cinemeta.strem.io') return true;
+    if (t.hostname === 'cinemeta-catalogs.strem.io') return true;
+    if (t.hostname === 'graphql.anilist.co' && t.pathname === '/') return true;
+    if (t.hostname === 'images.metahub.space') return true;
+    if (/^s[1-4]\.anilist\.co$/.test(t.hostname)) return true;
+    return false;
+  }
+
+  function normalize(url, options) {
+    const method = (options.method || 'GET').toUpperCase();
+    const headers = Object.assign({}, options.headers || {});
+    const init = { method, headers, credentials: 'same-origin', signal: options.signal };
+    if (method === 'GET' || method === 'HEAD') {
+      delete headers['Content-Type'];
+    } else {
+      init.body = options.body || '{}';
+      headers['Content-Type'] = 'application/json';
+    }
+    headers['Accept'] = options.responseType === 'image' ? 'image/*' : 'application/json';
+    return [new URL(url, location.href).href, init];
+  }
+
+  function bridge(u, init, responseType, signal) {
+    return new Promise((resolve, reject) => {
+      const requestId = Date.now() + '-' + (++proxyRequestCounter);
+      let timeout;
+      const cleanup = () => {
+        pendingProxyRequests.delete(requestId);
+        signal?.removeEventListener('abort', onAbort);
+        clearTimeout(timeout);
+      };
+      const onAbort = () => {
+        cleanup();
+        window.parent.postMessage({ type: 'superuser:movies-proxy-abort', requestId }, TARGET);
+        reject(new DOMException('Aborted', 'AbortError'));
+      };
+      if (signal?.aborted) { onAbort(); return; }
+      pendingProxyRequests.set(requestId, { resolve, reject, cleanup });
+      signal?.addEventListener('abort', onAbort, { once: true });
+      timeout = setTimeout(() => {
+        cleanup();
+        window.parent.postMessage({ type: 'superuser:movies-proxy-abort', requestId }, TARGET);
+        reject(new Error('proxy timeout'));
+      }, 12000);
+      window.parent.postMessage({
+        type: 'superuser:movies-proxy-fetch',
+        requestId,
+        url: u,
+        responseType: responseType || 'json',
+        method: init.method,
+        headers: init.headers,
+        body: init.body || ''
+      }, TARGET);
+    });
+  }
+
+  async function fetchThrough(url, options = {}, attempt = 0) {
+    const [u, init] = normalize(url, options);
+    const responseType = options.responseType || 'json';
+    const direct = isAllowedDirect(url);
+
+    let response;
+    try {
+      if (transport === 'bridge' && isFramed && !direct) {
+        response = await bridge(u, init, responseType, options.signal);
+      } else {
+        response = await fetch(u, init);
+      }
+    } catch (err) {
+      if (attempt === 0 && isFramed && direct && transport !== 'direct') {
+        transport = 'direct';
+        return fetchThrough(url, options, 1);
+      }
+      throw err;
+    }
+
+    if (response.ok) return response;
+
+    const detail = await response.text();
+    const certish = /InvalidCertificate|UnknownIssuer|invalid peer certificate|failed to fetch/i.test(detail);
+
+    if (attempt === 0 && direct && isFramed && (response.status >= 500 || certish)) {
+      transport = 'direct';
+      return fetchThrough(url, options, 1);
+    }
+
+    throw new Error('HTTP ' + response.status + (detail ? ' ' + detail.slice(0, 160) : ''));
+  }
+
+  async function probeTransport() {
+    if (!isFramed) { transport = 'direct'; return; }
+    try {
+      const r = await fetch(META + '/meta/movie/tt0133093.json', { credentials: 'omit' });
+      transport = r.ok ? 'direct' : 'bridge';
+    } catch {
+      transport = 'bridge';
+    }
+  }
+
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent) return;
+    if (location.origin !== 'null' && event.origin !== location.origin) return;
+    const d = event.data;
+    if (d?.type === 'superuser:movies-proxy-result' && typeof d.requestId === 'string') {
+      const pending = pendingProxyRequests.get(d.requestId);
+      if (!pending) return;
+      pending.cleanup();
+      const status = Number.isInteger(d.status) && d.status >= 200 && d.status <= 599 ? d.status : 502;
+      const headers = { 'Content-Type': String(d.contentType || 'application/json; charset=utf-8') };
+      const bytes = toBytes(d.imageBytes);
+      const body = bytes ? bytes : [204, 205, 304].includes(status) ? null : String(d.body || '');
+      pending.resolve(new Response(body, { status, headers }));
+    } else if (d?.type === 'superuser:movies-player-error') {
+      const n = $('#player .notice');
+      if (n) n.textContent = d.message || 'Could not open the proxied player.';
+    }
+  });
+
+  function get(url) {
+    return fetchThrough(url).then(r => r.json());
+  }
+
+  function gql(query, vars) {
+    return fetchThrough(ANILIST, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, variables: vars })
+    })
+      .then(r => r.json())
+      .then(d => { if (d.errors) throw new Error('api'); return d.data; });
+  }
+
+  /* ---------------- images ---------------- */
+  function toBytes(d) {
+    if (d instanceof ArrayBuffer) return d;
+    if (ArrayBuffer.isView(d)) return d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength);
+    return null;
+  }
+
+  function sniff(b) {
+    if (b.byteLength < 4) return null;
+    const v = new Uint8Array(b, 0, 4);
+    if (v[0] === 0xFF && v[1] === 0xD8) return 'image/jpeg';
+    if (v[0] === 0x89 && v[1] === 0x50) return 'image/png';
+    if (v[0] === 0x52 && v[1] === 0x49) return 'image/webp';
+    if (v[0] === 0x47 && v[1] === 0x49) return 'image/gif';
+    if (v[0] === 0x42 && v[1] === 0x4D) return 'image/bmp';
+    return null;
+  }
+
+  function posterCandidates(item, size) {
+    const out = [];
+    if (item.poster) out.push(item.poster);
+    if (/^tt\d+$/.test(item.id)) {
+      out.push(ART + '/poster/' + size + '/' + item.id + '/img');
+      out.push(ART + '/background/' + size + '/' + item.id + '/img');
+    }
+    return [...new Set(out)];
+  }
+
+  function trySrc(img, url) {
+    return new Promise(resolve => {
+      const done = ok => {
+        img.removeEventListener('load', onLoad);
+        img.removeEventListener('error', onErr);
+        resolve(ok);
+      };
+      const onLoad = () => done(true);
+      const onErr = () => done(false);
+      img.addEventListener('load', onLoad);
+      img.addEventListener('error', onErr);
+      img.referrerPolicy = 'no-referrer';
+      img.src = url;
+    });
+  }
+
+  async function tryBytes(img, url) {
+    try {
+      const r = await fetchThrough(url, { responseType: 'image' });
+      const bytes = await r.arrayBuffer();
+      const type = sniff(bytes);
+      if (!type) return false;
+      const objectUrl = URL.createObjectURL(new Blob([bytes], { type }));
+      const ok = await trySrc(img, objectUrl);
+      if (ok) setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+      else URL.revokeObjectURL(objectUrl);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function paint(img, urls, name, holder) {
+    for (const url of urls) {
+      if (await tryBytes(img, url)) return;
+      if (await trySrc(img, url)) return;
+    }
+    img.remove();
+    holder.appendChild(el('div', 'ph', (name || '?')[0] || '?'));
+  }
+
+  const pendingImages = new Map();
+  const imageObserver = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        imageObserver.unobserve(entry.target);
+        const job = pendingImages.get(entry.target);
+        pendingImages.delete(entry.target);
+        if (job) paint(entry.target, job.urls, job.name, job.holder);
+      });
+    }, { rootMargin: '200px 0px' })
+    : null;
+
+  function queueImage(img, urls, name, holder) {
+    if (!imageObserver) { paint(img, urls, name, holder); return; }
+    pendingImages.set(img, { urls, name, holder });
+    imageObserver.observe(img);
+  }
+
+  function openProxiedPlayer(url) {
+    window.parent.postMessage({ type: 'superuser:get-proxy-src', url, frameId: 'moviesPlayerFrame' }, TARGET);
+  }
+
+  function mapAni(m) {
+    return {
+      id: 'anilist:' + m.id,
+      type: 'anime',
+      name: (m.title && (m.title.english || m.title.romaji)) || 'Untitled',
+      poster: (m.coverImage && (m.coverImage.extraLarge || m.coverImage.large)) || '',
+      releaseInfo: (m.startDate && m.startDate.year) ? String(m.startDate.year) : '',
+      episodes: m.episodes || 0,
+      format: m.format || ''
+    };
+  }
+
+  const SOURCES = {
+    cine: {
+      logo: 'cine',
+      placeholder: 'Search movies and shows',
+      tabs: [{ k: 'movie', l: 'Movies' }, { k: 'series', l: 'Shows' }],
+      genres: GENRES,
+      catalog(type, genre) {
+        const bits = [];
+        if (genre) bits.push('genre=' + encodeURIComponent(genre));
+        return get(CATALOG + '/catalog/' + type + '/top' + (bits.length ? '/' + bits.join('&') : '') + '.json')
+          .then(d => d.metas || []);
+      },
+      search(q) {
+        return Promise.allSettled([
+          get(META + '/catalog/movie/top/search=' + encodeURIComponent(q) + '.json').then(d => d.metas || []),
+          get(META + '/catalog/series/top/search=' + encodeURIComponent(q) + '.json').then(d => d.metas || [])
+        ]).then(results => {
+          const ok = results.filter(r => r.status === 'fulfilled');
+          if (!ok.length) throw new Error(results.map(r => r.reason?.message || 'failed').join('; '));
+          return ok.flatMap(r => r.value);
+        });
+      },
+      meta(id, type) {
+        return get(META + '/meta/' + type + '/' + id + '.json').then(r => {
+          const m = r.meta;
+          if (!m) throw new Error('no meta');
+          return {
+            id, type,
+            name: m.name || 'Untitled',
+            poster: m.poster || '',
+            year: m.releaseInfo || m.year || '',
+            rating: m.imdbRating || '',
+            description: strip(m.description) || 'No synopsis available.',
+            isSeries: type === 'series',
+            videos: (m.videos || []).filter(v => v.season > 0)
+              .map(v => ({ season: v.season, episode: v.episode, name: v.name || '' })),
+            streamId: id
+          };
+        });
+      }
+    },
+    ani: {
+      logo: 'Ani',
+      placeholder: 'Search anime',
+      tabs: [{ k: 'anime', l: 'Anime' }],
+      genres: ANI_GENRES,
+      catalog(type, genre) {
+        return gql('query($g:String){Page(page:1,perPage:50){media(type:ANIME,isAdult:false,genre:$g,sort:POPULARITY_DESC){' + ANI_FIELDS + '}}}', { g: genre || null })
+          .then(d => (d.Page.media || []).map(mapAni));
+      },
+      search(q) {
+        return gql('query($s:String){Page(page:1,perPage:40){media(type:ANIME,isAdult:false,search:$s,sort:SEARCH_MATCH){' + ANI_FIELDS + '}}}', { s: q })
+          .then(d => (d.Page.media || []).map(mapAni));
+      },
+      meta(id) {
+        const n = parseInt(id.split(':')[1], 10);
+        return gql('query($id:Int){Media(id:$id,type:ANIME){' + ANI_FIELDS + ' genres}}', { id: n }).then(d => {
+          const m = d.Media;
+          if (!m) throw new Error('no meta');
+          const aired = m.nextAiringEpisode ? Math.max(1, m.nextAiringEpisode.episode - 1) : 0;
+          const total = Math.min(m.episodes || aired || 1, 1500);
+          const isSeries = m.format !== 'MOVIE';
+          const videos = [];
+          for (let i = 1; i <= total; i++) videos.push({ season: 1, episode: i, name: 'Episode ' + i });
+          return {
+            id, type: 'anime',
+            name: (m.title && (m.title.english || m.title.romaji)) || 'Untitled',
+            poster: (m.coverImage && (m.coverImage.extraLarge || m.coverImage.large)) || '',
+            year: (m.startDate && m.startDate.year) ? String(m.startDate.year) : '',
+            rating: m.averageScore ? (m.averageScore / 10).toFixed(1) : '',
+            description: strip(m.description) || 'No synopsis available.',
+            isSeries, videos,
+            streamId: 'anilist:' + m.id,
+            idMal: m.idMal || null,
+            extra: [(m.format || '').replace(/_/g, ' ')].concat(m.genres || []).filter(Boolean)
+          };
+        });
+      }
+    }
+  };
+
+  function setStatus(msg) {
+    const s = $('#gstatus');
+    imageObserver?.disconnect();
+    pendingImages.clear();
+    $('#grid').innerHTML = '';
+    if (!msg) { s.classList.add('hide'); return; }
+    s.textContent = msg;
+    s.classList.remove('hide');
+  }
+
+  function card(m) {
+    const c = el('button', 'card');
+    const t = el('div', 'thumb');
+    const im = el('img');
+    im.loading = 'lazy';
+    im.alt = '';
+    t.appendChild(im);
+    queueImage(im, posterCandidates(m, 'medium'), m.name, t);
+    t.appendChild(el('div', 'badge', m.type === 'series' ? 'Show' : m.type === 'anime' ? 'Anime' : 'Film'));
+    c.appendChild(t);
+    const body = el('div', 'ctitle');
+    body.appendChild(document.createTextNode(m.name || 'Untitled'));
+    body.appendChild(el('div', 'cmeta', m.releaseInfo || m.year || '—'));
+    c.appendChild(body);
+    c.onclick = () => openDetail(m.id, m.type);
+    return c;
+  }
+
+  function render(metas) {
+    const g = $('#grid');
+    imageObserver?.disconnect();
+    pendingImages.clear();
+    g.innerHTML = '';
+    const seen = new Set();
+    const list = (metas || []).filter(m => m && m.id && !seen.has(m.id) && seen.add(m.id));
+    if (!list.length) return setStatus('Nothing found.');
+    $('#gstatus').classList.add('hide');
+    list.forEach(m => g.appendChild(card(m)));
+  }
+
+  function loadCatalog() {
+    setStatus('Loading…');
+    SOURCES[state.source].catalog(state.type, state.genre)
+      .then(render)
+      .catch(e => setStatus('Catalogue unavailable: ' + (e.message || 'try again in a moment.')));
+  }
+
+  function buildTabs() {
+    const host = $('#tabhost');
+    host.innerHTML = '';
+    SOURCES[state.source].tabs.forEach((t, i) => {
+      const b = el('button', 'tab' + (i === 0 ? ' on' : ''), t.l);
+      b.dataset.type = t.k;
+      b.onclick = () => {
+        document.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
+        b.classList.add('on');
+        state.type = t.k;
+        state.genre = ''; $('#genre').value = ''; $('#q').value = '';
+        loadCatalog();
+      };
+      host.appendChild(b);
+    });
+    state.type = SOURCES[state.source].tabs[0].k;
+  }
+
+  function buildGenres() {
+    const sel = $('#genre');
+    sel.innerHTML = '<option value="">All genres</option>';
+    SOURCES[state.source].genres.forEach(g => { const o = el('option', '', g); o.value = g; sel.appendChild(o); });
+  }
+
+  function setSource(v) {
+    state.source = v;
+    state.genre = '';
+    state.server = 0;
+    document.body.classList.toggle('ani', v === 'ani');
+    document.querySelector('.logo').innerHTML = SOURCES[v].logo + '<span>.</span>';
+    $('#q').value = '';
+    $('#q').placeholder = SOURCES[v].placeholder;
+    buildTabs();
+    buildGenres();
+    view('#browse');
+    loadCatalog();
+  }
+
+  let timer;
+  $('#q').addEventListener('input', e => {
+    const v = cleanQ(e.target.value);
+    clearTimeout(timer);
+    if (!v) { loadCatalog(); return; }
+    timer = setTimeout(() => {
+      setStatus('Searching…');
+      SOURCES[state.source].search(v).then(list => {
+        if (!list.length) return setStatus('Nothing found for "' + v + '".');
+        render(list);
+      }).catch(err => setStatus('Search failed: ' + (err.message || 'try again in a moment.')));
+    }, 320);
+  });
+
+  $('#genre').onchange = () => { state.genre = $('#genre').value; $('#q').value = ''; loadCatalog(); };
+  $('#source').onchange = e => setSource(e.target.value);
+
+  function view(name) {
+    ['#browse', '#detail', '#player'].forEach(s => $(s).classList.add('hide'));
+    $(name).classList.remove('hide');
+  }
+
+  function openDetail(id, type) {
+    state.item = { id, type };
+    state.season = 1;
+    state.episode = 1;
+    const d = $('#detail');
+    d.innerHTML = '<div class="status">Loading…</div>';
+    view('#detail');
+
+    SOURCES[state.source].meta(id, type).then(m => {
+      state.item.data = m;
+      d.innerHTML = '';
+
+      const back = el('button', 'back', '← Back');
+      back.onclick = () => { view('#browse'); loadCatalog(); };
+      d.appendChild(back);
+
+      const wrap = el('div', 'detail');
+      const dp = el('div', 'dposter');
+      const im = el('img');
+      dp.appendChild(im);
+      paint(im, posterCandidates(m, 'large'), m.name, dp);
+      wrap.appendChild(dp);
+
+      const info = el('div', 'dinfo');
+      info.appendChild(el('h2', '', m.name));
+      const bits = [m.year || '—', m.isSeries ? 'Show' : 'Film'];
+      if (m.rating) bits.push('★ ' + m.rating);
+      info.appendChild(el('div', 'sub', bits.map(b => '<span>' + b + '</span>').join('')));
+      if (m.extra && m.extra.length) info.appendChild(el('div', 'sub', m.extra.map(b => '<span>' + b + '</span>').join('')));
+      info.appendChild(el('div', 'ov', m.description));
+
+      const play = el('button', 'play', 'Play');
+      play.onclick = () => openPlayer();
+      info.appendChild(play);
+      wrap.appendChild(info);
+      d.appendChild(wrap);
+
+      const seasons = [...new Set(m.videos.map(v => v.season))].sort((a, b) => a - b);
+      if (m.isSeries && seasons.length > 1) {
+        const s = el('div', 'seasons');
+        s.appendChild(el('label', '', 'Season'));
+        const ss = el('select');
+        seasons.forEach(n => { const o = el('option', '', 'Season ' + n); o.value = n; ss.appendChild(o); });
+        ss.onchange = () => { state.season = +ss.value; state.episode = 1; renderEps(); };
+        s.appendChild(ss);
+        d.appendChild(s);
+        state.season = seasons[0];
+        state.episode = 1;
+      }
+      if (m.isSeries && m.videos.length > 1) {
+        state.epList = el('div', 'eps');
+        d.appendChild(state.epList);
+        renderEps();
+      } else {
+        state.epList = null;
+      }
+    }).catch(() => { d.innerHTML = '<div class="status">Could not load this title.</div>'; });
+  }
+
+  function renderEps() {
+    const box = state.epList;
+    if (!box) return;
+    const vids = state.item.data.videos.filter(v => v.season === state.season);
+    box.innerHTML = '';
+    if (!vids.length) { box.innerHTML = '<div class="status">No episodes listed.</div>'; return; }
+    vids.sort((a, b) => a.episode - b.episode).forEach(v => {
+      const b = el('button', 'ep' + (v.episode === state.episode ? ' on' : ''), String(v.episode));
+      b.title = v.name || '';
+      b.onclick = () => { state.episode = v.episode; renderEps(); mount(); };
+      box.appendChild(b);
+    });
+  }
+
+  function activeServers() {
+    return state.source === 'ani' ? ANIME_SERVERS : MOVIE_SERVERS;
+  }
+
+  function streamUrl() {
+    const { data } = state.item;
+    const list = activeServers();
+    const server = list[state.server] || list[0];
+
+    if (state.source === 'ani') {
+      const ids = { ani: parseInt(data.id.split(':')[1], 10), mal: data.idMal || null };
+      return server.url(ids, Math.max(1, state.episode), state.audio);
+    }
+
+    if (!data.streamId) return null;
+    const raw = server[data.isSeries ? 'tv' : 'movie'](data.streamId, state.season, state.episode);
+    return server.q ? withQuality(raw, state.quality) : raw;
+  }
+
+  function mount() {
+    const p = $('#player');
+    const { id, data } = state.item;
+    const list = activeServers();
+    if (state.server >= list.length) state.server = 0;
+    p.innerHTML = '';
+
+    const back = el('button', 'back', '← Back');
+    back.onclick = () => openDetail(id, state.item.type);
+    p.appendChild(back);
+
+    p.appendChild(el('h2', '', data.name));
+    if (data.isSeries) p.appendChild(el('div', 'sub', '<span>Season ' + state.season + '</span><span>Episode ' + state.episode + '</span>'));
+
+    const url = streamUrl();
+
+    if (url) {
+      const frame = el('div', 'frame');
+      const f = el('iframe');
+      f.id = 'moviesPlayerFrame';
+      f.allow = 'autoplay; fullscreen; picture-in-picture; encrypted-media';
+      f.allowFullscreen = true;
+      f.referrerPolicy = 'origin';
+      frame.appendChild(f);
+      p.appendChild(frame);
+
+      const sv = el('div', 'servers');
+      sv.appendChild(el('span', '', 'Server'));
+      list.forEach((s, i) => {
+        const b = el('button', 'srv' + (i === state.server ? ' on' : ''));
+        b.innerHTML = s.name + '<span class="tag">' + s.tag + '</span>';
+        b.onclick = () => { state.server = i; mount(); };
+        sv.appendChild(b);
+      });
+      const ext = el('button', 'ext', 'Open in new tab ↗');
+      ext.type = 'button';
+      ext.addEventListener('click', ev => {
+        ev.preventDefault();
+        window.parent.postMessage({ type: 'superuser:create-tab', url }, TARGET);
+      });
+      sv.appendChild(ext);
+      p.appendChild(sv);
+
+      if (state.source === 'ani') {
+        const ar = el('div', 'servers');
+        ar.appendChild(el('span', '', 'Audio'));
+        ['sub','dub'].forEach(a => {
+          const b = el('button', 'srv' + (a === state.audio ? ' on' : ''), a === 'sub' ? 'Sub' : 'Dub');
+          b.onclick = () => { state.audio = a; writeStore('cine.audio', a); mount(); };
+          ar.appendChild(b);
+        });
+        p.appendChild(ar);
+        p.appendChild(el('div', 'notice', 'Not every title has a dub. If the frame stays black, try Sub or the next server.'));
+      } else if (list[state.server].q) {
+        const qr = el('div', 'servers');
+        qr.appendChild(el('span', '', 'Quality'));
+        QUALITIES.forEach(q => {
+          const b = el('button', 'srv' + (q === state.quality ? ' on' : ''), q === 'auto' ? 'Auto' : q);
+          b.onclick = () => { state.quality = q; writeStore('cine.q', q); mount(); };
+          qr.appendChild(b);
+        });
+        p.appendChild(qr);
+        p.appendChild(el('div', 'notice', 'If the server ignores the requested quality it will pick its own.'));
+      } else {
+        p.appendChild(el('div', 'notice', 'This server chooses its own quality. Switch to VidFast or VidBinge to set one.'));
+      }
+
+      openProxiedPlayer(url);
+    } else {
+      p.appendChild(el('div', 'notice', 'No stream URL could be built for this title on this server. Try another server.'));
+    }
+
+    if (data.isSeries && data.videos.length > 1) {
+      const eps = el('div', 'eps');
+      data.videos.filter(v => v.season === state.season).sort((a, b) => a.episode - b.episode).forEach(v => {
+        const b = el('button', 'ep' + (v.episode === state.episode ? ' on' : ''), String(v.episode));
+        b.title = v.name || '';
+        b.onclick = () => { state.episode = v.episode; mount(); };
+        eps.appendChild(b);
+      });
+      p.appendChild(eps);
+    }
+  }
+
+  function openPlayer() { view('#player'); mount(); }
+
+  async function boot() {
+    await probeTransport();
+    buildGenres();
+    buildTabs();
+    loadCatalog();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

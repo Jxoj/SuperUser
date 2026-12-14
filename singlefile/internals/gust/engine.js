@@ -63,6 +63,27 @@
     let target = new URL(url, activeUrl).href;
     let method = options.method || 'GET';
     let body = options.body;
+    const headers = options.headers instanceof Headers
+      ? Object.fromEntries(options.headers.entries())
+      : { ...(options.headers || {}) };
+    const hasReferer = Object.keys(headers).some(name => name.toLowerCase() === 'referer');
+    const referrer = options.referrer === 'no-referrer' || options.referrerPolicy === 'no-referrer'
+      ? ''
+      : options.referrer || activeUrl;
+    let requestReferrer = '';
+    if (!hasReferer && referrer) {
+      try {
+        const source = new URL(referrer);
+        const destination = new URL(target);
+        if (['http:', 'https:'].includes(source.protocol) &&
+            !(source.protocol === 'https:' && destination.protocol === 'http:')) {
+          source.username = '';
+          source.password = '';
+          source.hash = '';
+          requestReferrer = source.origin === destination.origin ? source.href : `${source.origin}/`;
+        }
+      } catch {}
+    }
 
     for (let redirects = 0; redirects < 10; redirects++) {
       let response;
@@ -70,8 +91,9 @@
         try {
           response = await session.fetch(target, {
             method,
-            headers: options.headers || {},
+            headers,
             body,
+            referrer: requestReferrer || undefined,
             redirect: 'manual',
             credentials: options.credentials || 'include'
           });
@@ -678,11 +700,13 @@
     if (!['http:', 'https:'].includes(target.protocol)) {
       throw new Error(`Wind engine cannot load ${target.protocol} URLs`);
     }
+    const referrer = options.referrer || activeUrl;
     activeUrl = target.href;
     const currentNavigation = ++navigationSequence;
     clearObjectUrls();
-    const response = await fetchThroughWisp(activeUrl, options);
+    const response = await fetchThroughWisp(activeUrl, { ...options, referrer });
     if (response.status >= 400) throw new Error(`HTTP ${response.status} loading ${activeUrl}`);
+    activeUrl = response.url || activeUrl;
     report('location', { url: response.url || activeUrl });
     const mime = response.type.toLowerCase();
     if (!mime.includes('html') && !mime.includes('xhtml')) {
